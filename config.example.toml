@@ -1,0 +1,151 @@
+# Kopie als config.toml anlegen und mit --config config.toml starten.
+
+[radio]
+signal_freq = 143_050_000.0   # GRAVES
+tune_freq   = 143_048_000.0   # 2 kHz daneben, haelt den DC-Spike vom Traeger fern
+sample_rate = 2_400_000.0
+gain        = 40.0            # Vorgabe, gemessen; None/auskommentiert = AGC
+ppm         = 0               # bei 143 MHz sind 1 ppm ~ 143 Hz!
+lo_offset   = 0.0             # Restversatz in Hz, rein rechnerisch korrigiert
+                              # (ermitteln mit --adsb --calibrate)
+device_index = 0
+bias_tee    = false
+
+[dsp]
+decim_rate  = 12_000.0        # Basisbandrate nach der Dezimation
+nfft        = 8192            # 1.46 Hz/Bin bei 12 kHz
+hop         = 1024            # ~11.7 Wasserfallzeilen/s
+display_bw  = 1_200.0         # angezeigtes Band um den Traeger (+/- 600 Hz)
+
+[detect]
+threshold_on  = 13.0          # Ansprechschwelle in dB ueber Noise Floor
+threshold_off = 10.0          # Halteschwelle (Hysterese) - der kritische Wert
+min_duration  = 0.10
+gap_frames    = 5             # Zeilen ohne Treffer, bis eine Spur endet
+track_tol_hz  = 8.0
+max_jump_hz   = 30.0
+noise_window  = 30.0          # Fenster der Noise-Floor-Schaetzung
+noise_quantile = 0.25
+merge_window  = 2.0           # Zurueckhaltezeit zum Zusammenfassen
+merge_gap_s   = 1.0
+merge_tol_hz  = 15.0
+repeat_min    = 6             # ab so vielen Treffern auf einer Frequenz: Stoerung
+repeat_tol_hz = 1.5           # nur ein Bin - eine Stoerlinie steht exakt still
+repeat_window = 300.0
+
+[record]
+enabled    = true
+directory  = "events"
+pre_roll   = 3.0              # Vorlauf vor dem Trigger
+post_roll  = 5.0
+min_snr    = 13.0
+skip_kinds = ["aircraft", "carrier"]
+log_skipped = true            # Aussortiertes als Kennzahlen in die Tabelle verworfen
+audio_tone = 800.0            # Tonhoehe im WAV
+iq_ring    = 60.0
+
+[station]
+# Wer beobachtet und wo. Steht im Kopf des Tagesberichts (--daily) und
+# liefert den Standort fuer den ADS-B-Abgleich, wenn dort nichts eigenes
+# eingetragen ist.
+# Name der Bake, auf die gehoert wird - nur eine Beschriftung.  Was wirklich
+# empfangen wird, steht unter [radio] signal_freq, die Richtung folgt aus
+# [adsb] tx_lat/tx_lon.  Fuer BRAMS: beacon = "BRAMS", signal_freq =
+# 49_970_000, tx_lat = 50.0970, tx_lon = 4.5880 (Dourbes, B).
+beacon  = "GRAVES"
+name    = "Max Mustermann"
+qth     = "Musterstadt"
+locator = "JO40IC"            # Maidenhead
+lat     = 50.11               # Nord positiv
+lon     = 8.68                # Ost positiv
+alt     = 40.0                # Meter ueber NN; weglassen, wenn unbekannt -
+                              # dann steht im Berichtskopf keine Hoehe
+logo    = "assets/logo.png"   # wird in den Bericht eingebettet
+url     = ""
+
+[adsb]
+# Flugzeugabgleich ueber dump1090/readsb. Standardmaessig aus.
+# Ohne den eigenen Standort geht es nicht.
+enabled           = false
+source            = "http://localhost:8080/data/aircraft.json"
+interval          = 1.0       # Abfrageabstand in Sekunden
+tolerance_hz      = 25.0      # zulaessige Abweichung gerechnet gegen gemessen
+max_range_km      = 1200.0
+max_age           = 60.0      # so weit darf eine Position fortgeschrieben werden
+min_elevation_deg = -0.5      # negativ wegen Refraktion (Funkhorizont)
+calibrate         = false     # Oszillatorfehler aus Flugzeugechos schaetzen
+calibrate_apply   = false     # und sofort herausrechnen
+calibrate_min_samples = 15
+# rx_lat, rx_lon, rx_alt kommen aus [station], wenn hier nichts steht
+tx_lat = 47.3480              # GRAVES, Broye-les-Pesmes
+tx_lon = 5.5151
+tx_alt = 220.0
+
+[watchdog]
+# Ein haengender Empfaenger meldet keinen Fehler - er liefert nur nichts mehr.
+enabled           = true
+stall_timeout     = 5.0       # Sekunden ohne Daten bis zum Alarm
+auto_restart      = true
+restart_delay     = 5.0       # Wartezeit vor dem ersten Versuch, dann doppelt
+max_restart_delay = 120.0
+
+[archive]
+# Fortlaufendes Spektrogramm-Archiv: rund 840 MB je Tag, dafuer laesst sich
+# jede Nacht spaeter mit anderen Schwellwerten neu auswerten.
+enabled   = false
+directory = "archive"
+
+[ui]
+history     = 120.0           # Zeittiefe in Sekunden
+colormap    = "viridis"       # viridis | inferno | sdr | grau
+level_low   = -3.0            # Pegelfenster relativ zum Noise Floor
+level_high  = 35.0
+auto_levels = true
+# Hinweiston bei einem Ereignis.  Aus, weil ein Scanner ueber Nacht laeuft
+# und eine Nacht mit hundertvierzig Meteoren sonst hundertvierzigmal
+# klingelt.  Die Glocke rechts in der Bedienleiste schaltet ihn um; der
+# kopflose Lauf hat keine Leiste und damit auch keinen Ton.
+alarm       = false
+
+[sim]
+sample_rate    = 48_000.0
+meteor_rate    = 12.0         # Meteore pro Minute
+aircraft_rate  = 1.0          # Flugzeugdurchgaenge pro Minute
+noise_floor_db = -60.0
+# carrier_snr_db = 25.0       # Dauerstrich-Referenz auf 0 Hz zum Achsen-Check
+
+[report]
+# Zwei Ausloeser fuer die raeumliche Ansicht im Tagesbericht, verknuepft als
+# Oder: stark genug *oder* lang genug reicht.  Gezeigt wird sie nicht, sie
+# haengt nur als Download an der Karte - sie kostet rund 180 kB je Ereignis,
+# und bei jedem Meteor waere der Bericht unbrauchbar gross.  Beides braucht
+# das Spektrogramm-Archiv; 0 schaltet den jeweiligen Ausloeser ab.
+plot3d_min_snr = 16.0         # Stoerabstand in dB
+# Ein langes Echo lohnt den Wuerfel auch schwach: erst ueber der Sekunde
+# faechert sich der Doppler sichtbar auf, und das zeigt die dritte Achse.
+plot3d_min_ms  = 1000.0       # Dauer in Millisekunden
+
+# Farbschema: "dark", "light" oder "auto".  Bei "auto" entscheidet der Leser
+# ueber die Einstellung seines Systems; die Diagramme sind Rasterbilder und
+# koennen dem nicht folgen, sie stecken dann doppelt im Bericht (gemessen
+# 0,84 Prozent seiner Groesse, faellt neben den Aufnahmen nicht ins Gewicht).
+theme          = "dark"
+
+# Kontrastfarbe: orange (Vorgabe), blau, gruen, rot, magenta, cyan, violett
+# oder grau.  Englische Schreibweisen gehen auch.  Je Ton gibt es zwei
+# Fassungen, eine je Farbschema - dieselbe Farbe kann nicht auf Schwarz und
+# auf Weiss lesbar sein.  Beide tragen denselben Kontrast wie das Orange.
+accent         = "orange"
+
+[web]
+# Weboberflaeche fuers Heimnetz: python -m meteorscan --config config.toml --serve
+# Eigener Prozess neben dem Scanner, der nur liest - jederzeit start- und
+# beendbar, ohne den Empfang anzufassen.
+host         = "0.0.0.0"      # "127.0.0.1" = nur von diesem Rechner aus
+port         = 8143
+lan_only     = true           # nur Absender aus privaten Netzen
+log          = "nacht.log"    # Protokoll des Startobjekts
+reports      = "report"
+recent       = 30             # Ereignisse auf der Statusseite
+daily_at     = "00:15"        # Bericht des Vortags ab dieser UTC-Zeit; "" = aus
+report_every = 0              # Bericht fuer heute alle N Minuten; 0 = aus

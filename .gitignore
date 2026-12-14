@@ -1,0 +1,38 @@
+.venv/
+__pycache__/
+*.pyc
+# Daten eines Laufs: nur im Projektverzeichnis, nicht die gleichnamigen
+# Pakete unter meteorscan/ (archive, report)
+/events/
+/archive/
+*.wav
+*.npy
+*.sigmf-data
+config.toml
+*.app/
+assets/icon.*
+# Eigene Logos der Station - assets/logo.png und logo-light.png sind die
+# mitgelieferte Vorgabe und bleiben im Baum, alles andere nicht.
+assets/*
+!assets/logo.png
+!assets/logo-light.png
+noise.png
+# Protokolle des Startobjekts und der Weboberflaeche
+*.log
+# Simulator-Laeufe, getrennt von den echten Daten
+/events-sim/
+/archive-sim/
+# Datenbank, Berichte und alles, was ein Lauf sonst erzeugt
+*.db
+*.db-journal
+/report/
+*.html
+*.png
+!assets/logo.png
+!assets/logo-light.png
+# macOS
+.DS_Store
+# Paketbau
+build/
+dist/
+*.egg-info/

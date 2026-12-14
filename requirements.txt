@@ -1,0 +1,14 @@
+# Kern - ohne diese laeuft nichts
+numpy>=1.26
+scipy>=1.11
+
+# Auswertung: Ereignis-PNGs, Diagramme, Bericht, Icon (Agg, ohne Display)
+matplotlib>=3.8
+pillow>=10
+
+# Nur fuer die Oberflaeche.  Ein kopfloser Lauf (--headless) laedt Qt nicht
+# und kommt ohne diese beiden aus - auf einem Raspberry Pi kann man sie
+# weglassen.  Der Empfang selbst haengt am Kommandozeilenwerkzeug rtl_sdr
+# (macOS: brew install rtl-sdr, Linux: apt install rtl-sdr).
+pyqtgraph>=0.13
+PyQt6>=6.6
