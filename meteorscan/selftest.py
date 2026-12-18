@@ -987,6 +987,30 @@ def test_broadband() -> bool:
                  not any(e.kind == "noise" for e in narrow),
                  f"{sum(1 for e in narrow if e.kind == 'noise')} false "
                  "alarms in 30 s")
+
+    # Right after the start: the filter must be armed from the first row in
+    # which the detector reports anything.  It used to begin collecting its
+    # baseline only then and was blind for two seconds, so that an impulse
+    # in this gap counted as meteors.
+    first = int(round(row_rate * 8.0))
+    early = []
+    for delay in range(0, int(3 * row_rate), 4):
+        det = Detector(freqs, row_rate, cfg.detect)
+        burst = range(first + delay, first + delay + 3)
+        for i in range(first + int(8 * row_rate)):
+            power = 10.0 * np.log10(rng.exponential(1.0, len(freqs))) - 90.0
+            if i in burst:
+                power += 6.0
+                power[peak_bin] += 12.0
+            early += det.feed(SpectrumFrame(power.astype(np.float32),
+                                            9000.0 + i / row_rate, freqs))
+        early += det.flush()
+    early = [e for e in early if abs(e.peak_freq - freqs[peak_bin]) < 10]
+    missed = sum(1 for e in early if e.kind != "noise")
+    ok &= _check("The broadband filter works right after the start",
+                 len(early) >= 5 and missed == 0,
+                 f"{len(early)} impulses in the first 3 s, {missed} taken "
+                 "for something else")
     return ok
 
 

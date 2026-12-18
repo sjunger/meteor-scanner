@@ -242,6 +242,11 @@ class Detector:
             # for minutes.  Measure first, then detect.  The rough estimate
             # already runs along and masks occupied bins, so that a signal
             # present from the very beginning does not spoil the statistics.
+            # The broadband filter collects its baseline in this time, so
+            # that it is armed from the first row that can report anything.
+            if self._have_noise:
+                self._note_impulse(frame.power_db - self.noise_db,
+                                   frame.timestamp)
             return []
         snr = frame.power_db - self.noise_db
         self._note_impulse(snr, frame.timestamp)

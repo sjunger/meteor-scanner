@@ -5,8 +5,12 @@
 
 # Meteor-Scanner
 
-Live waterfall for meteor scatter from the GRAVES radar (143.050 MHz) with an
-RTL-SDR.
+Live waterfall for meteor scatter with an RTL-SDR: receives the echoes of the
+French radar **GRAVES** (143.050 MHz, the default) or of other beacons such as
+the Belgian **BRAMS** (49.970 MHz). Developed and measured with GRAVES; for
+BRAMS a few settings are enough, see
+[A beacon other than GRAVES](#a-beacon-other-than-graves), but its reception
+has not been tried out yet.
 
 What it does: signal chain, display, detector, automatic event recording,
 continuous archive with re-evaluation, long-term series of the noise floor,
@@ -372,8 +376,9 @@ written in the writer thread from a separate buffer limited to 5000 entries - a
 flood of interfering carriers thus takes no meteor's place in the queue. The
 table is created at the first start with this version; what was rejected before
 is not recorded anywhere. The baseline is usable after only 2 s, not only after
-30 - otherwise half a minute would be unprotected after every start, and after
-every archive file in a replay.
+30, and it is collected while the detector is still silent after the start.
+Otherwise the filter would be blind for the first seconds - on December 18, 2026
+an impulse in this gap counted as two meteors.
 
 ### The interference line filter
 
