@@ -1,14 +1,14 @@
-# Kern - ohne diese laeuft nichts
+# Core - nothing runs without these
 numpy>=1.26
 scipy>=1.11
 
-# Auswertung: Ereignis-PNGs, Diagramme, Bericht, Icon (Agg, ohne Display)
+# Evaluation: event images, charts, report, icon (Agg, without a display)
 matplotlib>=3.8
 pillow>=10
 
-# Nur fuer die Oberflaeche.  Ein kopfloser Lauf (--headless) laedt Qt nicht
-# und kommt ohne diese beiden aus - auf einem Raspberry Pi kann man sie
-# weglassen.  Der Empfang selbst haengt am Kommandozeilenwerkzeug rtl_sdr
+# For the window only.  A headless run (--headless) does not load Qt and gets
+# by without these two - on a Raspberry Pi they can be left out.  Reception
+# itself depends on the command line tool rtl_sdr
 # (macOS: brew install rtl-sdr, Linux: apt install rtl-sdr).
 pyqtgraph>=0.13
 PyQt6>=6.6

@@ -1,5 +1,5 @@
 <section class="cover">
-<img class="logo" src="../../assets/logo-light.png" alt="meteorscan">
+<img class="logo" src="../../assets/logo-light.png" alt="Meteor-Scanner">
 <h1>User manual</h1>
 <p class="sub">Listening to meteors with an RTL-SDR receiver: set up, observe, evaluate</p>
 <img class="hero" src="img/window-en.jpg" alt="">
@@ -8,9 +8,9 @@
 
 <nav id="toc"><h2 class="plain">Contents</h2>{{toc}}</nav>
 
-<h1 id="intro">What meteorscan does</h1>
+<h1 id="intro">What Meteor-Scanner does</h1>
 <p>A meteor leaves a trail of ionized air at a height of about 100&nbsp;km. For a fraction of a second, sometimes for many seconds, this trail reflects radio waves. If a transmitter far beyond the horizon shines on it, its signal briefly becomes audible at your station: a <b>ping</b>. This works in daylight, under clouds and around the clock.</p>
-<p>meteorscan uses the French space radar <b>GRAVES</b>, which transmits continuously on 143.050&nbsp;MHz. The program</p>
+<p>Meteor-Scanner uses the French space radar <b>GRAVES</b>, which transmits continuously on 143.050&nbsp;MHz. The program</p>
 <ul>
 <li>shows the received band as a live <b>waterfall</b>,</li>
 <li><b>detects</b> echoes on its own and sorts out aircraft and interference,</li>
@@ -29,8 +29,8 @@
 <h1 id="need">What you need</h1>
 <table><tr><th>Part</th><th>Notes</th></tr>
 <tr><td>Receiver</td><td>An RTL-SDR dongle. Developed and measured with the RTL-SDR Blog V4.</td></tr>
-<tr><td>Antenna</td><td>An antenna for the 2&nbsp;m band, for example a small Yagi or a log-periodic antenna, outdoors if possible. meteorscan tells you where to point it ({{ref:connect}}).</td></tr>
-<tr><td>Computer</td><td>Any current one. In our measurements meteorscan used less than 10&nbsp;% of one processor core.</td></tr>
+<tr><td>Antenna</td><td>An antenna for the 2&nbsp;m band, for example a small Yagi or a log-periodic antenna, outdoors if possible. Meteor-Scanner tells you where to point it ({{ref:connect}}).</td></tr>
+<tr><td>Computer</td><td>Any current one. In our measurements Meteor-Scanner used less than 10&nbsp;% of one processor core.</td></tr>
 <tr><td>USB cable</td><td>A good one. In one test, a bad cable caused ten dropouts in twenty minutes.</td></tr>
 <tr><td>Disk space</td><td>About 840&nbsp;MB per day if the archive is switched on ({{ref:night}}), plus 1 to 2&nbsp;MB per meteor.</td></tr></table>
 <h2>Operating systems</h2>
@@ -62,7 +62,7 @@ python3 -m venv .venv
 <div class="tip"><b>Did it work?</b> The self-test checks the whole signal path and needs no receiver:<pre>.venv/bin/python -m meteorscan --selftest</pre></div>
 
 <h1 id="sim">First start without a receiver</h1>
-<p>Without further options, meteorscan starts with a built-in <b>simulator</b>. It generates artificial meteors and aircraft, which is ideal for getting to know the window:</p>
+<p>Without further options, Meteor-Scanner starts with a built-in <b>simulator</b>. It generates artificial meteors and aircraft, which is ideal for getting to know the window:</p>
 <pre>.venv/bin/python -m meteorscan</pre>
 <p>More traffic, 60 meteors per minute:</p>
 <pre>.venv/bin/python -m meteorscan --meteor-rate 60</pre>
@@ -142,7 +142,7 @@ log = "scanner.log"</pre>
 <tr><td>Events 10 (4&nbsp;rec.)</td><td>Detected events, and how many of them were saved.</td></tr>
 <tr><td>Load</td><td>Computing time used. It must stay well below 100&nbsp;%.</td></tr>
 <tr><td>Blocks, Rows (-0)</td><td>Processed data. The number in brackets counts losses and should stay at 0.</td></tr>
-<tr><td>NO DATA for &hellip; s</td><td>The receiver has stalled. meteorscan restarts it by itself.</td></tr></table>
+<tr><td>NO DATA for &hellip; s</td><td>The receiver has stalled. Meteor-Scanner restarts it by itself.</td></tr></table>
 <p>To quit, simply close the window. The archive and the database are then closed cleanly.</p>
 
 <h1 id="events">Understanding events</h1>
@@ -180,7 +180,7 @@ log = "scanner.log"</pre>
 <h1 id="night">Observing overnight</h1>
 <p>Meteor observation thrives on long, uninterrupted runs. Most sporadic meteors arrive in the early morning hours.</p>
 <h2>Switch on the archive</h2>
-<p>With <code>enabled = true</code> in <code>[archive]</code>, meteorscan continuously records the entire waterfall. This has two benefits:</p>
+<p>With <code>enabled = true</code> in <code>[archive]</code>, Meteor-Scanner continuously records the entire waterfall. This has two benefits:</p>
 <ul>
 <li><b>Honest rates.</b> Only the archive shows when the receiver was really running. Without it, an outage looks like an hour without meteors.</li>
 <li><b>A second chance.</b> Any night can be evaluated again later with other settings ({{ref:more}}).</li>
@@ -270,7 +270,7 @@ log = "scanner.log"</pre>
     --replay archive/2026-12-14 --threshold 16 --min-snr 16 --events replay</pre>
 <p>This creates images and measurements, but no sound, because the archive contains none. Be careful with <b>lower</b> thresholds: on a test day, 12&nbsp;dB instead of 13 yielded 1,534 supposed meteors instead of 250, and 11&nbsp;dB more than 13,000. Almost all of the additional ones are noise.</p>
 <h2>Is the station drifting?</h2>
-<p>meteorscan records the noise floor every minute. If it rises over weeks, you lose weak meteors without noticing, perhaps because of water in the cable or a new source of interference. This draws the last 30 days:</p>
+<p>Meteor-Scanner records the noise floor every minute. If it rises over weeks, you lose weak meteors without noticing, perhaps because of water in the cable or a new source of interference. This draws the last 30 days:</p>
 <pre>.venv/bin/python -m meteorscan --config config.toml --noise --noise-days 30</pre>
 
 <h1 id="special">Special cases</h1>
@@ -294,7 +294,7 @@ python3 -m venv .venv
 .venv/bin/pip install numpy scipy matplotlib pillow</pre>
 <p>To let the scanner start with the computer, save this as <code>~/.config/systemd/user/meteorscan.service</code>. It assumes that the project is in the folder <code>meteorscan</code> in your home directory:</p>
 <pre>[Unit]
-Description=meteorscan receiver
+Description=Meteor-Scanner receiver
 
 [Service]
 WorkingDirectory=%h/meteorscan
@@ -315,7 +315,7 @@ sudo loginctl enable-linger $USER</pre>
 <h2>Two receivers</h2>
 <p>Run the program twice with two configuration files. Each needs its own <code>device_index</code> in <code>[radio]</code>, and its own <code>directory</code> in <code>[record]</code> and in <code>[archive]</code>.</p>
 <h2>Recognizing aircraft by ADS-B</h2>
-<p>If you run dump1090 or readsb, meteorscan can calculate which echo each aircraft must produce and sort it out precisely. Your location must be entered:</p>
+<p>If you run dump1090 or readsb, Meteor-Scanner can calculate which echo each aircraft must produce and sort it out precisely. Your location must be entered:</p>
 <pre>[adsb]
 enabled = true
 source  = "http://localhost:8080/data/aircraft.json"</pre>
@@ -329,7 +329,7 @@ source  = "http://localhost:8080/data/aircraft.json"</pre>
 <tr><td>No meteors at all</td><td>Check direction and cable. Wait for a few hours, best in the early morning. Does the noise level change when you unplug the antenna? If not, the signal is not reaching the receiver.</td></tr>
 <tr><td>&ldquo;NO DATA&rdquo;, many watchdog restarts</td><td>Almost always the USB cable or the port. Replace the cable first.</td></tr>
 <tr><td>Band empty after a hard stop, message <code>i2c wr failed</code></td><td>Unplug the dongle and plug it in again.</td></tr>
-<tr><td>Many events on one frequency</td><td>An interference line. After a few repetitions, meteorscan sorts it out by itself. Look for power supplies nearby.</td></tr>
+<tr><td>Many events on one frequency</td><td>An interference line. After a few repetitions, Meteor-Scanner sorts it out by itself. Look for power supplies nearby.</td></tr>
 <tr><td>&ldquo;ARCHIVE DISABLED&rdquo;</td><td>Usually the disk is full. Detection continues. Free up space and restart the scanner.</td></tr>
 <tr><td>Web page cannot be reached</td><td>Is <code>--serve</code> running? Are both devices in the same network? Does the firewall ask for permission?</td></tr>
 <tr><td>The page says &ldquo;stopped&rdquo;</td><td>The archive has not grown for 30&nbsp;seconds. Check whether the scanner is still running.</td></tr>

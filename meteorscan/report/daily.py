@@ -851,8 +851,8 @@ td.eid { text-align: left; margin: 0; }
             background: var(--veil); backdrop-filter: blur(3px); }
 .lightbox img { max-width: 84vw; max-height: 72vh; width: auto; height: auto;
                 border-radius: 6px; box-shadow: 0 18px 50px var(--shadow); }
-/* Sobald die Metadaten offen sind, muss das Bild Platz machen - sonst
-   schiebt die Tabelle den Rest aus dem Fenster. */
+/* As soon as the metadata is open, the image has to make room - otherwise
+   the table pushes the rest out of the window. */
 .lightbox.open-facts img { max-height: 42vh; }
 .lb-meta { color: var(--muted); font-size: 14px; text-align: center;
            font-variant-numeric: tabular-nums; }
@@ -977,8 +977,8 @@ SCRIPT = """
     }
     var track = shot.querySelector('audio');
     if (track) track.addEventListener('ended', stop);
-    // Wie beim Bild: die Adresse kommt aus dem <audio> daneben, damit der
-    // Ton nicht ein zweites Mal in der Datei steht.
+    // As with the image: the address comes from the <audio> beside it, so
+    // that the sound is not in the file a second time.
     var wav = shot.querySelector('.js-wav');
     if (wav && track) {
       wav.href = track.getAttribute('src');
@@ -986,7 +986,7 @@ SCRIPT = """
     }
 
     shot.addEventListener('click', function (e) {
-      // Klick auf ein Werkzeug oeffnet nicht die Grossansicht
+      // A click on a tool does not open the large view
       if (e.target.closest('.tools, .facts')) return;
       show(i);
     });
@@ -1056,11 +1056,11 @@ SCRIPT = """
     toggleFacts(facts, lbInfo);
   });
   lbPlay.addEventListener('click', function () { toggleSound(shots[index]); });
-  // Der Download traegt seine eigene Adresse - nur nicht schliessen
+  // The download carries its own address - just do not close
   lbDown.addEventListener('click', function (e) { e.stopPropagation(); });
   lbWav.addEventListener('click', function (e) { e.stopPropagation(); });
 
-  // Klick daneben schliesst, Klick auf Bild, Text oder Werkzeug nicht
+  // A click beside it closes; a click on image, text or tool does not
   box.addEventListener('click', function (e) {
     if (e.target === box) hide();
   });
@@ -1550,7 +1550,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
 
     stamp = datetime.now(timezone.utc).strftime(tr("%Y-%m-%d %H:%M UTC"))
     parts.append(
-        tr("<footer>Created {stamp} with meteorscan · {rows} events from "
+        tr("<footer>Created {stamp} with Meteor-Scanner · {rows} events from "
            "{html}. The classification is a heuristic on duration, Doppler "
            "spread and Doppler rate; without ADS-B matching an \"aircraft\" "
            "is a guess, not a finding.</footer></div>", stamp=stamp,

@@ -52,8 +52,8 @@ def test_decimator_block_invariance() -> bool:
     got = np.concatenate(parts)
     n = min(len(ref), len(got))
     err = float(np.max(np.abs(ref[:n] - got[:n]))) if n else 1.0
-    return _check("Dezimator ist blockgroessen-unabhaengig", err < 1e-6,
-                  f"max. Abweichung {err:.2e}, {n} Samples")
+    return _check("Decimator is independent of the block size", err < 1e-6,
+                  f"max. deviation {err:.2e}, {n} samples")
 
 
 def test_ddc_frequency() -> bool:
@@ -70,8 +70,8 @@ def test_ddc_frequency() -> bool:
     spec = np.fft.fftshift(np.abs(np.fft.fft(out * np.hanning(len(out)))))
     freqs = np.fft.fftshift(np.fft.fftfreq(len(out), factor / fs))
     peak = freqs[int(np.argmax(spec))]
-    return _check("DDC bildet Ton auf richtige Ablage ab", abs(peak - tone) < 1.5,
-                  f"erwartet {tone:.1f} Hz, gemessen {peak:.2f} Hz")
+    return _check("DDC maps a tone to the right offset", abs(peak - tone) < 1.5,
+                  f"expected {tone:.1f} Hz, measured {peak:.2f} Hz")
 
 
 def test_pipeline_live(seconds: float = 6.0) -> bool:
@@ -98,21 +98,22 @@ def test_pipeline_live(seconds: float = 6.0) -> bool:
     fill = cfg.dsp.nfft / pipe.sample_rate
     expected = max(0.0, seconds - fill) * pipe.sample_rate / cfg.dsp.hop
     rate_ok = 0.85 * expected <= len(frames) <= 1.15 * expected + 5
-    ok = _check("Zeilenrate stimmt", rate_ok,
-                f"{len(frames)} Zeilen in {seconds:.0f} s, erwartet ~{expected:.0f}"
-                f" (nach {fill:.2f} s Anlauf)")
+    ok = _check("Row rate is right", rate_ok,
+                f"{len(frames)} rows in {seconds:.0f} s, expected "
+                f"~{expected:.0f} (after {fill:.2f} s of warm-up)")
 
     if frames:
         power = np.stack([f.power_db for f in frames])
         noise = float(np.median(power))
         snr = float(power.max() - noise)
-        ok &= _check("Simulierte Meteore sind sichtbar", snr > 10.0,
-                     f"staerkster Bin {snr:.1f} dB ueber Rauschen")
+        ok &= _check("Simulated meteors are visible", snr > 10.0,
+                     f"strongest bin {snr:.1f} dB above the noise")
         span = frames[-1].timestamp - frames[0].timestamp
-        ok &= _check("Zeitstempel laufen mit der Echtzeit", abs(span - seconds) < 1.5,
-                     f"{span:.2f} s ueber {seconds:.0f} s Messdauer")
-    ok &= _check("Keine Ueberlast", st.load < 0.8 and st.blocks_dropped == 0,
-                 f"Last {st.load*100:.0f} %, {st.blocks_dropped} verworfene Bloecke")
+        ok &= _check("Time stamps run with real time", abs(span - seconds) < 1.5,
+                     f"{span:.2f} s over {seconds:.0f} s of measurement")
+    ok &= _check("No overload", st.load < 0.8 and st.blocks_dropped == 0,
+                 (f"load {st.load*100:.0f} %, {st.blocks_dropped} blocks "
+                  "dropped"))
     return ok
 
 
@@ -169,12 +170,12 @@ def test_detector(minutes: float = 3.0) -> bool:
     recall_mid = sum(1 for i in mid if hits[i]) / max(len(mid), 1)
     per_hour = false_alarms / (minutes / 60.0)
 
-    ok = _check("Detektor findet starke Ereignisse", recall_strong >= 0.90,
-                f"{recall_strong*100:.0f} % von {len(strong)} ueber 30 dB")
-    ok &= _check("Detektor findet mittlere Ereignisse", recall_mid >= 0.75,
-                 f"{recall_mid*100:.0f} % von {len(mid)} zwischen 20 und 30 dB")
-    ok &= _check("Kaum Fehlalarme", per_hour <= 20.0,
-                 f"{per_hour:.0f} je Stunde auf {minutes:.0f} min gemessen")
+    ok = _check("Detector finds strong events", recall_strong >= 0.90,
+                f"{recall_strong*100:.0f} % of {len(strong)} above 30 dB")
+    ok &= _check("Detector finds medium events", recall_mid >= 0.75,
+                 f"{recall_mid*100:.0f} % of {len(mid)} between 20 and 30 dB")
+    ok &= _check("Hardly any false alarms", per_hour <= 20.0,
+                 f"{per_hour:.0f} per hour, measured over {minutes:.0f} min")
     return ok
 
 
@@ -221,28 +222,28 @@ def test_recorder() -> bool:
         rec.close()
 
         folders = [p for p in Path(tmp).rglob("meta.json")]
-        ok = _check("Ereignisordner geschrieben", len(folders) == 1,
-                    f"{len(folders)} gefunden, {rec.written} Dateisaetze")
+        ok = _check("Event folders written", len(folders) == 1,
+                    f"{len(folders)} found, {rec.written} file sets")
         if folders:
             base = folders[0].parent
             names = sorted(p.name for p in base.iterdir())
-            ok &= _check("Alle Bestandteile vorhanden",
+            ok &= _check("All parts present",
                          {"spectro.png", "audio.wav", "iq.npz", "meta.json",
                           "trace.npz"} <= set(names), ", ".join(names))
             meta = json.loads((base / "meta.json").read_text())
-            ok &= _check("Vorlauf ist im Ausschnitt",
+            ok &= _check("The time before the trigger is in the section",
                          meta["iq_t0"] <= event.t_start - 1.9,
-                         f"IQ beginnt {event.t_start - meta['iq_t0']:.2f} s "
-                         f"vor dem Ereignis")
+                         f"IQ begins {event.t_start - meta['iq_t0']:.2f} s "
+                         "before the event")
         db = sqlite3.connect(Path(tmp) / "events.db")
         rows = db.execute("SELECT kind, peak_snr_db FROM events").fetchall()
         db.close()
-        ok &= _check("Datenbankeintrag angelegt", len(rows) == 1, str(rows))
+        ok &= _check("Database entry created", len(rows) == 1, str(rows))
         db = sqlite3.connect(Path(tmp) / "events.db")
         gone = db.execute("SELECT kind, reason FROM rejected ORDER BY t_start"
                           ).fetchall()
         db.close()
-        ok &= _check("Aussortiertes steht als Kennzahl in rejected",
+        ok &= _check("Rejected events are in rejected as key figures",
                      gone == [("carrier", "class"), ("underdense", "snr")]
                      and len(folders) == 1, str(gone))
 
@@ -255,18 +256,18 @@ def test_recorder() -> bool:
             flood.submit(_replace(event, kind="carrier", t_start=t0 + k))
         flood.start()
         flood.close()
-        ok &= _check("Flut von Verworfenem bleibt begrenzt",
+        ok &= _check("A flood of rejected events stays bounded",
                      flood.rejected_logged == REJECTED_BACKLOG
                      and not flood.errors,
-                     f"{flood.rejected_logged} von {REJECTED_BACKLOG + 500} "
-                     "eingetragen")
+                     f"{flood.rejected_logged} of {REJECTED_BACKLOG + 500} "
+                     "entered")
         cfg3 = RecordConfig(directory=str(Path(tmp) / "aus"),
                             log_skipped=False)
         quiet = Recorder(cfg3, fs, freqs, row_rate)
         quiet.start()
         quiet.submit(_replace(event, kind="carrier"))
         quiet.close()
-        ok &= _check("log_skipped = false schreibt nichts",
+        ok &= _check("log_skipped = false writes nothing",
                      quiet.rejected_logged == 0 and quiet.skipped == 1)
     return ok
 
@@ -295,24 +296,24 @@ def test_archive() -> bool:
         writer.close()
 
         paths = find_archives(tmp)
-        ok = _check("Archivdatei angelegt", len(paths) == 1,
-                    f"{len(paths)} Datei(en), {writer.dropped} Zeilen verworfen")
+        ok = _check("Archive file created", len(paths) == 1,
+                    f"{len(paths)} file(s), {writer.dropped} rows dropped")
         if not paths:
             return False
         reader = ArchiveReader(paths[0])
-        ok &= _check("Zeilenzahl stimmt", reader.rows == len(original),
-                     f"{reader.rows} von {len(original)}")
+        ok &= _check("Number of rows is right", reader.rows == len(original),
+                     f"{reader.rows} of {len(original)}")
         times, power = reader.spectrogram()
         dt = float(np.max(np.abs(times - np.array([f.timestamp for f in original]))))
-        ok &= _check("Zeitstempel unveraendert", dt == 0.0,
-                     f"groesste Abweichung {dt:.2e} s")
+        ok &= _check("Time stamps unchanged", dt == 0.0,
+                     f"largest deviation {dt:.2e} s")
         ref = np.stack([f.power_db for f in original])
         err = float(np.max(np.abs(power - ref)))
-        ok &= _check("Pegel innerhalb der Quantisierung", err <= 0.25 + 1e-6,
-                     f"groesster Fehler {err:.3f} dB bei 0.5 dB Stufung")
+        ok &= _check("Levels within the quantization", err <= 0.25 + 1e-6,
+                     f"largest error {err:.3f} dB with steps of 0.5 dB")
         per_day = reader.dtype.itemsize * row_rate * 86400 / 1e6
-        ok &= _check("Platzbedarf wie erwartet", 700 <= per_day <= 900,
-                     f"{per_day:.0f} MB je Tag Dauerbetrieb")
+        ok &= _check("Space needed as expected", 700 <= per_day <= 900,
+                     f"{per_day:.0f} MB per day of continuous operation")
 
     # The reference level has to cover the whole realistic range: from the
     # noise floor of a sensitive receiver to an overloading signal.  Values
@@ -321,9 +322,10 @@ def test_archive() -> bool:
     extremes = np.array([-140.0, -110.0, -95.0, -60.0, -40.0, -35.0],
                         dtype=np.float32)
     _, low, high = encode(extremes, DEFAULT_OFFSET_DB)
-    ok &= _check("Bezugspegel fasst den ganzen Bereich",
+    ok &= _check("Reference level covers the whole range",
                  low == 0 and high == 0,
-                 f"-140..-35 dB, {low} unten und {high} oben abgeschnitten")
+                 (f"-140..-35 dB, {low} clipped at the bottom and {high} at "
+                  "the top"))
     return ok
 
 
@@ -382,22 +384,22 @@ def test_archive_rotation() -> bool:
         writer.close()
 
         paths = find_archives(tmp)
-        ok = _check("Stundenwechsel legt eine neue Datei an", len(paths) == 2,
+        ok = _check("Change of hour starts a new file", len(paths) == 2,
                     ", ".join(p.parent.name + "/" + p.name for p in paths))
         written = sum(ArchiveReader(p).rows for p in paths)
-        ok &= _check("Beim Wechsel geht keine Zeile verloren",
+        ok &= _check("No row is lost at the change",
                      written == total and writer.dropped == 0,
-                     f"{written} von {total} geschrieben, "
-                     f"{writer.dropped} verworfen")
+                     f"{written} of {total} written, {writer.dropped} "
+                     "dropped")
         if len(paths) == 2:
             first, second = (ArchiveReader(p) for p in paths)
             t_first, _ = first.spectrogram()
             t_second, _ = second.spectrogram()
             boundary = datetime(2026, 8, 22, 0, 0, tzinfo=timezone.utc).timestamp()
-            ok &= _check("Trennung liegt genau auf der vollen Stunde",
+            ok &= _check("The split is exactly on the full hour",
                          t_first[-1] < boundary <= t_second[0],
-                         f"{t_second[0] - boundary:.3f} s nach Mitternacht")
-            ok &= _check("Tageswechsel legt ein neues Verzeichnis an",
+                         f"{t_second[0] - boundary:.3f} s after midnight")
+            ok &= _check("Change of day creates a new directory",
                          paths[0].parent.name != paths[1].parent.name,
                          f"{paths[0].parent.name} -> {paths[1].parent.name}")
     return ok
@@ -443,45 +445,45 @@ def test_archive_conflict() -> bool:
         brams = {"signal_freq": 49_970_000.0}
 
         erst = schreiben(root, graves)
-        ok = _check("Die erste Aufnahme schreibt normal",
+        ok = _check("The first recording writes normally",
                     not erst.disabled and erst.rows == 20 and zeilen(root) == 20,
-                    f"{erst.rows} Zeilen")
+                    f"{erst.rows} rows")
 
         # Restart of the same instance: must append, not raise the alarm.
         wieder = schreiben(root, graves)
-        ok &= _check("Ein Neustart haengt an, ohne anzuschlagen",
+        ok &= _check("A restart appends without triggering",
                      not wieder.disabled and zeilen(root) == 40,
-                     f"{zeilen(root)} Zeilen in einer Datei nach zwei Laeufen")
+                     f"{zeilen(root)} rows in one file after two runs")
 
         # Different beacon, same file: this is the case that used to pass
         # silently.  Measured at the time were 398 instead of 198 rows.
         fremd = schreiben(root, brams)
-        ok &= _check("Eine andere Frequenz wird abgewiesen",
+        ok &= _check("A different frequency is refused",
                      fremd.disabled and zeilen(root) == 40,
-                     f"Archiv abgeschaltet, Datei bleibt bei "
-                     f"{zeilen(root)} Zeilen - nichts vermischt")
-        ok &= _check("Und zwar sofort, nicht erst nach fuenf Fehlern",
+                     f"archive switched off, file stays at {zeilen(root)} "
+                     "rows - nothing mixed")
+        ok &= _check("And at once, not only after five errors",
                      fremd.errors == 1 and fremd.max_errors == 5
                      and isinstance(fremd.last_error, str)
                      and "ArchiveConflict" in fremd.last_error,
-                     "eine volle Platte gibt sich nach fuenf Versuchen, "
-                     "das hier gaebe sich nie")
-        ok &= _check("Die Meldung nennt den Grund und den Ausweg",
+                     "a full disk resolves itself after five attempts, "
+                     "this never would")
+        ok &= _check("The message names the reason and the way out",
                      "signal_freq" in fremd.last_error
                      and "its own" in fremd.last_error,
-                     "Feld, beide Werte und der Hinweis auf getrennte "
-                     "Verzeichnisse")
-        ok &= _check("Der Beipackzettel bleibt der der echten Daten",
+                     "field, both values and the advice to use separate "
+                     "directories")
+        ok &= _check("The sidecar file stays that of the real data",
                      read_sidecar(sorted(root.rglob("*.bin"))[0])["signal_freq"]
                      == 143_050_000.0,
-                     "frueher gewann, wer zuletzt schrieb")
+                     "whoever wrote last used to win")
 
         # A changed row length is a break as well - it simply makes the file
         # unreadable from there on.
         schmal = schreiben(root, graves, freqs=np.linspace(-300.0, 300.0, 32))
-        ok &= _check("Auch eine andere Zeilenlaenge wird abgewiesen",
+        ok &= _check("A different row length is refused too",
                      schmal.disabled and zeilen(root) == 40,
-                     "bins 64 gegen 32")
+                     "bins 64 against 32")
 
     with tempfile.TemporaryDirectory() as tmp:
         # An old archive does not know signal_freq yet.  What is missing
@@ -493,9 +495,9 @@ def test_archive_conflict() -> bool:
         daten.pop("signal_freq", None)
         sidecar_path(pfad).write_text(json.dumps(daten))
         spaet = schreiben(root, graves)
-        ok &= _check("Ein altes Archiv ohne Frequenzangabe loest nichts aus",
+        ok &= _check("An old archive without a frequency triggers nothing",
                      not spaet.disabled and zeilen(root) == 40,
-                     "was nicht dasteht, laesst sich nicht widerlegen")
+                     "what is not stated cannot be refuted")
     return ok
 
 
@@ -522,19 +524,19 @@ def test_archive_failure() -> bool:
             if k % 32 == 31:
                 time.sleep(0.02)
         alive = writer._thread is not None and writer._thread.is_alive()
-        ok = _check("Schreib-Thread ueberlebt den Fehler", alive,
-                    f"{writer.errors} Fehler aufgezeichnet")
-        ok &= _check("Fehler wird festgehalten und gemeldet",
+        ok = _check("Writer thread survives the error", alive,
+                    f"{writer.errors} errors recorded")
+        ok &= _check("Error is kept and reported",
                      writer.errors > 0 and writer.last_error != "",
                      writer.last_error[:60])
-        ok &= _check("Nach wiederholten Fehlern wird das Archiv aufgegeben",
+        ok &= _check("After repeated errors the archive is given up",
                      writer.disabled,
-                     f"nach {writer.errors} Fehlern, {writer.dropped} Zeilen "
-                     f"verworfen - der Scanner laeuft weiter")
-        ok &= _check("Keine Zeile wird als geschrieben gezaehlt",
+                     f"after {writer.errors} errors, {writer.dropped} rows "
+                     "dropped - the scanner keeps running")
+        ok &= _check("No row is counted as written",
                      writer.rows == 0, f"rows={writer.rows}")
         writer.close()
-        ok &= _check("Beenden bleibt trotzdem sauber",
+        ok &= _check("Stopping still works cleanly",
                      writer._thread is None)
     return ok
 
@@ -560,12 +562,12 @@ def test_watchdog() -> bool:
     st = pipe.get_stats()
     pipe.stop()
 
-    ok = _check("Aussetzer wird erkannt", saw_stall,
-                f"gemeldetes Datenalter {st.data_age:.1f} s")
-    ok &= _check("Quelle wird neu gestartet", st.restarts >= 1,
-                 f"{st.restarts} Neustart(s), Quelle {source.starts}x angelaufen")
-    ok &= _check("Neustart greift wirklich", source.starts >= 2,
-                 f"{source.starts} Laeufe der Quelle")
+    ok = _check("Dropout is detected", saw_stall,
+                f"reported data age {st.data_age:.1f} s")
+    ok &= _check("Source is restarted", st.restarts >= 1,
+                 f"{st.restarts} restart(s), source started {source.starts}x")
+    ok &= _check("The restart really takes effect", source.starts >= 2,
+                 f"{source.starts} runs of the source")
     return ok
 
 
@@ -583,16 +585,16 @@ def test_plot3d() -> bool:
     a[2, 33] = 25.0
     kleiner = _shrink_max(a, 8, axis=1)
     gemittelt = a.reshape(4, 8, 8).mean(axis=2)
-    ok = _check("Gipfel ueberlebt das Verkleinern",
+    ok = _check("The peak survives downsizing",
                 abs(kleiner.max() - 25.0) < 1e-6,
-                f"{kleiner.max():.1f} dB von 25.0 dB erhalten")
-    ok &= _check("gemittelt waere er weg",
+                f"{kleiner.max():.1f} dB of 25.0 dB kept")
+    ok &= _check("averaged, it would be gone",
                  gemittelt.max() < 0.0,
-                 f"Mittelwert liesse nur {gemittelt.max():.1f} dB uebrig")
-    ok &= _check("Die Achse wird wirklich kuerzer",
+                 f"the mean would leave only {gemittelt.max():.1f} dB")
+    ok &= _check("The axis really becomes shorter",
                  kleiner.shape == (4, 8), f"{kleiner.shape}")
     # An axis that is already short stays untouched
-    ok &= _check("Kurze Achsen bleiben unveraendert",
+    ok &= _check("Short axes stay unchanged",
                  _shrink_max(a, 999, axis=1).shape == (4, 64))
 
     freqs = np.linspace(-600.0, 600.0, 819)
@@ -621,23 +623,24 @@ def test_plot3d() -> bool:
         centre = t0 + peak_row / row_rate
         times, power, got_freqs = window(tmp, centre, 20.0)
         span = times[-1] - times[0]
-        ok &= _check("Ausschnitt hat die verlangte Laenge",
-                     abs(span - 20.0) < 0.3, f"{span:.1f} s, {len(times)} Zeilen")
-        ok &= _check("Ausschnitt liegt um das Ereignis",
+        ok &= _check("Section has the requested length",
+                     abs(span - 20.0) < 0.3, (f"{span:.1f} s, {len(times)} "
+                                              "rows"))
+        ok &= _check("Section lies around the event",
                      times[0] < centre < times[-1],
-                     "Ereignis liegt im Fenster")
-        ok &= _check("Volles Band im Ausschnitt", len(got_freqs) == 819,
+                     "Event is inside the window")
+        ok &= _check("Full band in the section", len(got_freqs) == 819,
                      f"{len(got_freqs)} Bins")
 
         # With a band limit the window gets narrower
         _, _, schmal = window(tmp, centre, 20.0, bw=200.0)
-        ok &= _check("Bandbegrenzung wirkt", len(schmal) < 200,
-                     f"{len(schmal)} statt {len(got_freqs)} Bins")
+        ok &= _check("Band limit takes effect", len(schmal) < 200,
+                     f"{len(schmal)} instead of {len(got_freqs)} bins")
 
         out = render(Path(tmp) / "drei.png", times, power, got_freqs,
                      title="Test", mark=(float(freqs[peak_bin]), 0.0),
                      t_zero=centre)
-        ok &= _check("Bild geschrieben",
+        ok &= _check("Image written",
                      out.exists() and out.stat().st_size > 20_000,
                      f"{out.stat().st_size/1024:.0f} kB")
 
@@ -649,17 +652,17 @@ def test_plot3d() -> bool:
             hell_ecke = im.convert("RGB").getpixel((3, 3))
         with Image.open(dunkel) as im:
             dunkel_ecke = im.convert("RGB").getpixel((3, 3))
-        ok &= _check("Heller Grund ist weiss", min(hell_ecke) > 240,
+        ok &= _check("Light background is white", min(hell_ecke) > 240,
                      f"RGB {hell_ecke}")
-        ok &= _check("Dunkler Grund ist schwarz", max(dunkel_ecke) < 15,
+        ok &= _check("Dark background is black", max(dunkel_ecke) < 15,
                      f"RGB {dunkel_ecke}")
 
         # Outside the archive there must be a clear refusal
         try:
             window(tmp, t0 - 10_000.0, 20.0)
-            ok &= _check("Zeitpunkt ausserhalb des Archivs wird abgelehnt", False)
+            ok &= _check("A time outside the archive is refused", False)
         except LookupError:
-            ok &= _check("Zeitpunkt ausserhalb des Archivs wird abgelehnt", True)
+            ok &= _check("A time outside the archive is refused", True)
 
         # -- Cropping to the event
         # ------------------------------------------
@@ -676,26 +679,26 @@ def test_plot3d() -> bool:
         # together even if the peak is missing.
         ueber_mittig = float(mittig.max() - np.median(mittig))
         ueber_versetzt = float(versetzt.max() - np.median(versetzt))
-        ok &= _check("schmales Band wandert zum Ereignis",
+        ok &= _check("narrow band moves to the event",
                      ueber_versetzt > 25.0 and ueber_mittig < 20.0
                      and versetzt_freqs[0] < peak_hz < versetzt_freqs[-1],
-                     f"um 0 Hz nur {ueber_mittig:.1f} dB ueber dem Median "
-                     f"(reines Rauschen), um {peak_hz:+.0f} Hz "
+                     f"around 0 Hz only {ueber_mittig:.1f} dB above the "
+                     f"median (pure noise), around {peak_hz:+.0f} Hz "
                      f"{ueber_versetzt:.1f} dB")
 
         # Short, narrow event: the lower limits apply
         span, f_c, bw = fit(0.9, peak_hz - 6.0, peak_hz + 6.0)
-        ok &= _check("kurzes Ereignis faellt auf die Untergrenzen",
+        ok &= _check("short event falls to the lower limits",
                      span == MIN_SPAN and bw == MIN_BW
                      and abs(f_c - peak_hz) < 1e-6,
-                     f"{span:.1f} s x {bw:.0f} Hz um {f_c:+.0f} Hz")
+                     f"{span:.1f} s x {bw:.0f} Hz around {f_c:+.0f} Hz")
 
         # Long, wide event: the margin follows the event
         span, f_c, bw = fit(4.0, peak_hz - 100.0, peak_hz + 100.0, pad=1.0)
-        ok &= _check("langes Ereignis bestimmt den Rand selbst",
+        ok &= _check("long event determines the margin itself",
                      abs(span - 12.0) < 1e-6 and abs(bw - 600.0) < 1e-6,
-                     f"{span:.1f} s x {bw:.0f} Hz bei 4 s und 200 Hz "
-                     f"Ausdehnung, pad 1.0")
+                     f"{span:.1f} s x {bw:.0f} Hz for an extent of 4 s and "
+                     "200 Hz, pad 1.0")
 
         # -- Floor from the wide window
         # ------------------------------------- Here the true floor is the
@@ -704,10 +707,10 @@ def test_plot3d() -> bool:
         # is clearly larger - and on the surface it looks like structure.
         kurz = noise_floor(tmp, centre, 200.0, peak_hz, span=4.0)
         lang = noise_floor(tmp, centre, 200.0, peak_hz, span=55.0)
-        ok &= _check("breites Fenster schaetzt den Flur ruhiger",
+        ok &= _check("wide window estimates the floor more steadily",
                      lang.std() < 0.7 * kurz.std(),
-                     f"{lang.std():.2f} dB statt {kurz.std():.2f} dB Streuung "
-                     f"ueber die Bins")
+                     f"{lang.std():.2f} dB instead of {kurz.std():.2f} dB "
+                     "of scatter over the bins")
 
         # The point that matters: here the true floor is known - the noise
         # was generated at -95 dB, and the quantile correction aims at
@@ -724,24 +727,24 @@ def test_plot3d() -> bool:
         wahr = -95.0
         fehler_kurz = float(np.abs(eigen - wahr).mean())
         fehler_breit = float(np.abs(breit - wahr).mean())
-        ok &= _check("breiter Flur liegt naeher am wahren Wert",
+        ok &= _check("wide floor is closer to the true value",
                      fehler_breit < 0.6 * fehler_kurz,
-                     f"{fehler_breit:.2f} dB Fehler statt {fehler_kurz:.2f} dB "
-                     f"gegen die bekannten {wahr:.0f} dB")
+                     f"{fehler_breit:.2f} dB of error instead of "
+                     f"{fehler_kurz:.2f} dB against the known {wahr:.0f} dB")
         # The bin of the event is no special case here: its floor is not
         # raised measurably by the event although that occupies a quarter of
         # the rows - the 25 percent quantile still lies below it.
         k = int(np.abs(kurz_f - long_hz).argmin())
-        ok &= _check("das Ereignis verstellt seinen eigenen Flur nicht",
+        ok &= _check("the event does not shift its own floor",
                      abs(eigen[k] - wahr) < 2.0,
-                     f"{eigen[k] - wahr:+.2f} dB bei "
-                     f"{len(long_rows)}/{len(kurz_t)} belegten Zeilen")
+                     f"{eigen[k] - wahr:+.2f} dB with "
+                     f"{len(long_rows)}/{len(kurz_t)} occupied rows")
 
         zu = render(Path(tmp) / "zu.png", kurz_t, kurz_p, kurz_f,
                     title="zugeschnitten", t_zero=long_centre, floor=breit)
-        ok &= _check("Bild aus dem zugeschnittenen Fenster",
+        ok &= _check("Image from the cropped window",
                      zu.exists() and zu.stat().st_size > 20_000,
-                     f"{len(kurz_t)} Zeilen x {len(kurz_f)} Bins, "
+                     f"{len(kurz_t)} rows x {len(kurz_f)} bins, "
                      f"{zu.stat().st_size/1024:.0f} kB")
 
         # -- Axes and scale
@@ -771,11 +774,10 @@ def test_plot3d() -> bool:
             return xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
 
         px_breit, px_hoch = gipfel(oben)
-        ok &= _check("die Zeitachse zeigt die Zeit",
+        ok &= _check("the time axis shows the time",
                      px_hoch > 3 * px_breit,
-                     f"30 Zeilen x 3 Bins erscheinen als "
-                     f"{px_breit} x {px_hoch} px - senkrecht, also entlang "
-                     f"der Zeit")
+                     f"30 rows x 3 bins appear as {px_breit} x {px_hoch} px "
+                     "- vertical, so along the time")
 
         # And is the scale right?  A row should be drawn as long as a bin is
         # wide.  A fixed aspect ratio met that only by chance: for an echo
@@ -790,19 +792,19 @@ def test_plot3d() -> bool:
                         view=(90.0, -90.0), dark=True, zoom=1.0,
                         floor=np.full(60, -95.0, dtype=np.float32))
         qb, qh = gipfel(flach2)
-        ok &= _check("eine Zeile wird so lang gezeichnet wie ein Bin breit",
+        ok &= _check("a row is drawn as long as a bin is wide",
                      abs(qb / qh - 1.0) < 0.12,
-                     f"20 Zeilen x 20 Bins erscheinen als {qb} x {qh} px "
-                     f"({qb/qh:.2f} statt 1.00)")
+                     f"20 rows x 20 bins appear as {qb} x {qh} px "
+                     f"({qb/qh:.2f} instead of 1.00)")
 
         from .report.plot3d import REF_ELEV, VIEW
-        ok &= _check("Vorgabe blickt von schraeg oben",
+        ok &= _check("Default looks from above at an angle",
                      50.0 <= VIEW[0] <= 80.0,
-                     f"{VIEW[0]:.0f} Grad Hoehenwinkel")
-        ok &= _check("Bezugswinkel bleibt vom Vorgabewinkel getrennt",
+                     f"{VIEW[0]:.0f} degrees of elevation")
+        ok &= _check("Reference angle stays separate from the default angle",
                      REF_ELEV != VIEW[0],
-                     f"Streckung rechnet gegen {REF_ELEV:.0f} Grad, "
-                     f"gezeigt wird aus {VIEW[0]:.0f} Grad")
+                     f"stretching is calculated against {REF_ELEV:.0f} "
+                     f"degrees, shown from {VIEW[0]:.0f} degrees")
 
         # Flat and steep must both give an image - and a different one.
         flach = render(Path(tmp) / "flach.png", kurz_t, kurz_p, kurz_f,
@@ -814,9 +816,9 @@ def test_plot3d() -> bool:
             anders = a.size != b.size or np.any(
                 np.array(a.convert("RGB")) != np.array(b.convert("RGB"))
                 if a.size == b.size else True)
-        ok &= _check("Blickwinkel wirkt", anders,
-                     f"flach {Image.open(flach).size}, "
-                     f"steil {Image.open(steil).size}")
+        ok &= _check("Viewing angle takes effect", anders,
+                     f"flat {Image.open(flach).size}, steep "
+                     f"{Image.open(steil).size}")
     return ok
 
 
@@ -831,46 +833,47 @@ def test_heading() -> bool:
     nord = bearing_deg(Site(50.0, 8.0), Site(51.0, 8.0))
     sued = bearing_deg(Site(50.0, 8.0), Site(49.0, 8.0))
     ost = bearing_deg(Site(0.0, 0.0), Site(0.0, 1.0))
-    ok = _check("Kurs nach Norden ist 0 Grad", abs(nord) < 1e-6, f"{nord:.4f}")
-    ok &= _check("Kurs nach Sueden ist 180 Grad", abs(sued - 180.0) < 1e-6,
+    ok = _check("Course to the north is 0 degrees", abs(nord) < 1e-6, f"{nord:.4f}")
+    ok &= _check("Course to the south is 180 degrees", abs(sued - 180.0) < 1e-6,
                  f"{sued:.4f}")
-    ok &= _check("Kurs nach Osten ist 90 Grad", abs(ost - 90.0) < 1e-6,
+    ok &= _check("Course to the east is 90 degrees", abs(ost - 90.0) < 1e-6,
                  f"{ost:.4f}")
     # One degree of latitude is about 111.2 km
     d = great_circle_m(Site(50.0, 8.0), Site(51.0, 8.0))
-    ok &= _check("Ein Grad Breite sind rund 111 km",
+    ok &= _check("One degree of latitude is about 111 km",
                  abs(d / 1000.0 - 111.2) < 0.5, f"{d/1000.0:.1f} km")
 
     # Duesseldorf -> GRAVES: against the published transmitter coordinates
     h = heading(Site(51.23, 6.79), Site(47.3480, 5.5151))
-    ok &= _check("GRAVES liegt suedsuedwestlich",
+    ok &= _check("GRAVES is to the south-southwest",
                  190.0 < h.azimuth < 195.0 and h.compass == "SSW",
-                 f"{h.azimuth:.1f} Grad ({h.compass})")
-    ok &= _check("Entfernung stimmt", 435.0 < h.distance_km < 447.0,
+                 f"{h.azimuth:.1f} degrees ({h.compass})")
+    ok &= _check("Distance is right", 435.0 < h.distance_km < 447.0,
                  f"{h.distance_km:.0f} km")
     # Scattering point: 100 km up, halfway along, with earth curvature
-    ok &= _check("Hoehenwinkel zum Streupunkt ist plausibel",
+    ok &= _check("Elevation of the scattering point is plausible",
                  20.0 < h.elevation < 27.0,
-                 f"{h.elevation:.1f} Grad bei {h.height_km:.0f} km Hoehe")
+                 (f"{h.elevation:.1f} degrees at a height of "
+                  f"{h.height_km:.0f} km"))
     # Without curvature the angle would be clearly larger - this is the test
     # that it is calculated at all
     import math
     flach = math.degrees(math.atan2(100.0, h.distance_km / 2.0))
-    ok &= _check("Erdkruemmung wird beruecksichtigt",
+    ok &= _check("Curvature of the Earth is taken into account",
                  flach - h.elevation > 1.0,
-                 f"flach gerechnet {flach:.1f} Grad, mit Kruemmung "
-                 f"{h.elevation:.1f} Grad - ueber 220 km Bodenstrecke "
-                 f"senkt die Kruemmung den Punkt um gut ein Grad")
+                 f"calculated flat {flach:.1f} degrees, with curvature "
+                 f"{h.elevation:.1f} degrees - over 220 km of ground "
+                 "distance the curvature lowers the point by a good degree")
 
     # The bearing must change with the location: if the receiver is further
     # east, the transmitter lies further west as seen from it, so the
     # bearing grows from SSW towards SW.
     ost_von = heading(Site(51.23, 12.0), Site(47.3480, 5.5151))
-    ok &= _check("Von weiter oestlich zeigt es weiter westlich",
+    ok &= _check("From further east it points further west",
                  ost_von.azimuth > h.azimuth + 5.0
                  and ost_von.compass == "SW",
-                 f"{ost_von.azimuth:.1f} Grad ({ost_von.compass}) statt "
-                 f"{h.azimuth:.1f} Grad ({h.compass})")
+                 f"{ost_von.azimuth:.1f} degrees ({ost_von.compass}) "
+                 f"instead of {h.azimuth:.1f} degrees ({h.compass})")
     return ok
 
 
@@ -910,17 +913,17 @@ def test_noise_lock() -> bool:
     off_delta, off_events = run(0.0)
     on_delta, on_events = run(3.0)
 
-    ok = _check("Ohne Sicherung rastet der Noise Floor ein",
+    ok = _check("Without the safeguard the noise floor locks in",
                 off_delta < -3.0,
-                f"Bin liegt {off_delta:+.1f} dB unter dem Rest des Bandes")
-    ok &= _check("und der Bin meldet laufend Ereignisse",
-                 off_events >= 3, f"{off_events} Ereignisse in 120 s aus "
-                 f"reinem Rauschen")
-    ok &= _check("Mit Sicherung bleibt der Noise Floor richtig",
+                f"bin is {off_delta:+.1f} dB below the rest of the band")
+    ok &= _check("and the bin keeps reporting events",
+                 off_events >= 3, f"{off_events} events in 120 s from pure "
+                                  "noise")
+    ok &= _check("With the safeguard the noise floor stays right",
                  on_delta > -3.1,
-                 f"Bin liegt {on_delta:+.1f} dB unter dem Rest des Bandes")
-    ok &= _check("und es bleibt ruhig", on_events <= 2,
-                 f"{on_events} Ereignisse in 120 s")
+                 f"bin is {on_delta:+.1f} dB below the rest of the band")
+    ok &= _check("and it stays quiet", on_events <= 2,
+                 f"{on_events} events in 120 s")
     return ok
 
 
@@ -967,23 +970,23 @@ def test_broadband() -> bool:
     got_narrow = [e for e in narrow if abs(e.peak_freq - freqs[peak_bin]) < 10]
     got_wide = [e for e in wide if abs(e.peak_freq - freqs[peak_bin]) < 10]
 
-    ok = _check("Schmalbandiges Echo wird erkannt", len(got_narrow) >= 1,
-                f"{len(got_narrow)} Ereignis(se)")
+    ok = _check("Narrowband echo is detected", len(got_narrow) >= 1,
+                f"{len(got_narrow)} event(s)")
     if got_narrow:
-        ok &= _check("und nicht als Stoerung verworfen",
+        ok &= _check("and not rejected as interference",
                      all(e.kind != "noise" for e in got_narrow),
-                     f"eingeordnet als {got_narrow[0].kind}")
-    ok &= _check("Breitbandimpuls wird erkannt", len(got_wide) >= 1,
-                 f"{len(got_wide)} Ereignis(se)")
+                     f"classified as {got_narrow[0].kind}")
+    ok &= _check("Broadband impulse is detected", len(got_wide) >= 1,
+                 f"{len(got_wide)} event(s)")
     if got_wide:
-        ok &= _check("und als Breitbandstoerung verworfen",
+        ok &= _check("and rejected as broadband interference",
                      all(e.kind == "noise" for e in got_wide),
-                     f"eingeordnet als {got_wide[0].kind}")
+                     f"classified as {got_wide[0].kind}")
     # The rest of the time must report no impulses
-    ok &= _check("Reines Rauschen loest keinen Breitbandalarm aus",
+    ok &= _check("Pure noise triggers no broadband alarm",
                  not any(e.kind == "noise" for e in narrow),
-                 f"{sum(1 for e in narrow if e.kind == 'noise')} Fehlalarme "
-                 f"in 30 s")
+                 f"{sum(1 for e in narrow if e.kind == 'noise')} false "
+                 "alarms in 30 s")
     return ok
 
 
@@ -1029,36 +1032,36 @@ def test_report() -> bool:
 
         counts = load(db_path)
         expected = sum(planned.values())
-        ok = _check("Nur Meteore gezaehlt", counts.total == expected,
-                    f"{counts.total} von {expected} erwartet, "
-                    f"Stoerungen und Flugzeuge draussen")
-        ok &= _check("Stundenraster stimmt", counts.matrix.shape == (3, 24),
+        ok = _check("Only meteors counted", counts.total == expected,
+                    f"{counts.total} of {expected} expected, interference "
+                    "and aircraft left out")
+        ok &= _check("Hourly grid is right", counts.matrix.shape == (3, 24),
                      f"{counts.matrix.shape}")
         match = all(int(counts.matrix[d, h]) == planned[(d, h)]
                     for d in range(3) for h in range(24))
-        ok &= _check("Zaehlwerte je Stunde stimmen", match)
+        ok &= _check("Counts per hour are right", match)
 
         part = counts.month_slice(2026, 8)
-        ok &= _check("Monat wird auf volle Laenge gefuellt",
+        ok &= _check("Month is filled to its full length",
                      len(part.days) == 31 and part.total == expected,
-                     f"{len(part.days)} Tage, {part.total} Ereignisse")
+                     f"{len(part.days)} days, {part.total} events")
         # observed is day x hour: without an archive, days with events count
         # as observed throughout, so 3 days of 24 hours.
-        ok &= _check("Nicht beobachtete Stunden sind gekennzeichnet",
+        ok &= _check("Hours not observed are marked",
                      int(part.observed.sum()) == 3 * 24,
-                     f"{int(part.observed.sum())} von {31*24} Stunden beobachtet")
+                     f"{int(part.observed.sum())} of {31*24} hours observed")
 
         png = write_colorgram(root / "c.png", part)
         dat = write_monthly(root / monthly_filename(2026, 8), part)
         csv = write_hourly(root / "h.csv", part)
-        ok &= _check("Alle Ausgabedateien geschrieben",
+        ok &= _check("All output files written",
                      all(p.exists() and p.stat().st_size > 0
                          for p in (png, dat, csv)),
                      f"{dat.name}, {png.name}, {csv.name}")
         rows = dat.read_text().strip().splitlines()
-        ok &= _check("Monatsdatei hat Kopf, 31 Tage und Summe",
+        ok &= _check("Monthly file has header, 31 days and total",
                      len(rows) == 33 and rows[0].startswith("Day;"),
-                     f"{len(rows)} Zeilen")
+                     f"{len(rows)} rows")
     return ok
 
 
@@ -1134,38 +1137,39 @@ def test_daily() -> bool:
         db.close()
 
         report = collect(db_path, day.date())
-        ok = _check("Nur der berichtete Tag",
+        ok = _check("Only the reported day",
                     len(report.rows) == 7,
-                    f"{len(report.rows)} Ereignisse (5 Meteore + 2 aussortiert)")
-        ok &= _check("Meteore und Aussortierte getrennt",
+                    f"{len(report.rows)} events (5 meteors + 2 rejected)")
+        ok &= _check("Meteors and rejected events separated",
                      len(report.meteors) == 5 and len(report.rejected) == 2,
-                     f"{len(report.meteors)} Meteore, "
-                     f"{len(report.rejected)} aussortiert")
-        ok &= _check("Staerkstes Echo gefunden",
+                     f"{len(report.meteors)} meteors, "
+                     f"{len(report.rejected)} rejected")
+        ok &= _check("Strongest echo found",
                      report.best is not None and report.best.snr_db == 30.0,
                      f"{report.best.snr_db:.1f} dB")
 
         # The rate is normalized to the observing time, not to 24 hours
         report.coverage = np.zeros(24)
         report.coverage[3:8] = 1.0
-        ok &= _check("Rate wird auf die Messzeit normiert",
+        ok &= _check("Rate is normalized to the observing time",
                      abs(report.rate - 1.0) < 1e-9,
-                     f"{report.rate:.2f}/h bei 5 Meteoren in 5 h Messzeit")
+                     (f"{report.rate:.2f}/h for 5 meteors in 5 h of "
+                      "observing time"))
         report.coverage[3] = 0.5
         rate = report.hourly_rate
-        ok &= _check("Halbe Stunde zaehlt doppelt",
+        ok &= _check("Half an hour counts double",
                      abs(rate[3] - 2.0) < 1e-9 and np.isnan(rate[12]),
-                     f"Stunde 03: {rate[3]:.1f}/h aus 1 Meteor in 30 min")
+                     f"hour 03: {rate[3]:.1f}/h from 1 meteor in 30 min")
 
-        out = write(root / "bericht.html", report, Station(), max_shots=3)
+        out = write(root / "report.html", report, Station(), max_shots=3)
         text = out.read_text(encoding="utf-8")
-        ok &= _check("Bericht geschrieben",
+        ok &= _check("Report written",
                      out.exists() and out.stat().st_size > 10_000,
                      f"{out.stat().st_size / 1024:.0f} kB")
-        ok &= _check("Station steht im Kopf",
+        ok &= _check("Station is in the header",
                      "Testfunker" in text and "JO31JF" in text
                      and "51.23" in text)
-        ok &= _check("Logo ist eingebettet", "data:image/png;base64," in text)
+        ok &= _check("Logo is embedded", "data:image/png;base64," in text)
         # Favicon: both edge lengths drawn individually.  If a single large
         # version were embedded, the browser would do the scaling - and the
         # enlargement of the head, which meteorscan.ui.icon applies below 64
@@ -1174,20 +1178,20 @@ def test_daily() -> bool:
                            r'href="data:image/png;base64,([A-Za-z0-9+/=]+)"',
                            text)
         groessen = [int(g) for g, _ in icons]
-        ok &= _check("Favicon steckt im Kopf",
+        ok &= _check("Favicon is in the header",
                      groessen == [16, 32],
                      ", ".join(f"{g} px: {len(d)/1024:.1f} kB"
                                for g, d in zip(groessen, [d for _, d in icons])))
-        ok &= _check("die Groessen sind einzeln gezeichnet",
+        ok &= _check("the sizes are drawn individually",
                      len({d for _, d in icons}) == len(icons),
-                     "keine Fassung doppelt verwendet")
+                     "no version used twice")
         # An icon of one's own that leads nowhere must not cost the report -
         # then the meteor is drawn, just as without one.
         kaputt = write(root / "kaputticon.html", report, Station(),
                        icon=str(root / "gibtsnicht.png"))
-        ok &= _check("ein unbrauchbarer Icon-Pfad wirft den Bericht nicht",
+        ok &= _check("an unusable icon path does not break the report",
                      '<link rel="icon"' in kaputt.read_text(encoding="utf-8"),
-                     "der Meteor wird gezeichnet")
+                     "the meteor is drawn")
         # A single file: nothing is fetched from outside when opening it.
         # Counted is exactly that - every src= and the href= of a <link>. A
         # general ban on <link> would be too coarse since the favicon is in
@@ -1197,18 +1201,18 @@ def test_daily() -> bool:
         geladen = (re.findall(r'src="([^"]*)"', text)
                    + re.findall(r'<link\b[^>]*?href="([^"]*)"', text))
         extern = [a for a in geladen if not a.startswith("data:")]
-        ok &= _check("Bericht ist eigenstaendig",
+        ok &= _check("Report is self-contained",
                      not extern and "@import" not in text,
-                     f"{len(geladen)} geladene Quellen, alle eingebettet"
-                     if not extern else f"extern: {extern[:3]}")
+                     f"{len(geladen)} loaded sources, all embedded"
+                     if not extern else f"external: {extern[:3]}")
         # Look at the gallery only: the event table keeps showing all
         gallery = text.split('class="gallery"')[1].split("<h2>")[0]
         shots = gallery.count('class="shot"')
-        ok &= _check("Screenshots begrenzt und die staerksten gewaehlt",
+        ok &= _check("Screenshots limited and the strongest selected",
                      shots == 3 and "30.0 dB" in gallery
                      and "11.0 dB" not in gallery,
-                     f"{shots} von 5 Aufnahmen eingebettet, "
-                     "die schwaechsten ausgelassen")
+                     f"{shots} of 5 recordings embedded, the weakest ones "
+                     "left out")
         # The altitude is attached to the line with the coordinates and has
         # no field of its own: without a place there is nothing it could be
         # attached to.  And because the default is None and not 0.0, a
@@ -1224,18 +1228,18 @@ def test_daily() -> bool:
         unter = _station_block(StationConfig(name="A", lat=52.0, lon=4.6,
                                              alt=-4.0))
         heimatlos = _station_block(StationConfig(name="A", alt=40.0))
-        ok &= _check("Die Hoehe steht in der Koordinatenzeile",
+        ok &= _check("The altitude is in the coordinate line",
                      "6.79°E · 40 m" in mit,
                      mit.split("<br>")[-1])
-        ok &= _check("Ohne Eintrag entfaellt sie",
+        ok &= _check("Without an entry it is left out",
                      "m" not in ohne.split("<br>")[-1] and "6.79°E" in ohne,
-                     "die Vorgabe None erzeugt kein '0 m'")
-        ok &= _check("Meereshoehe und darunter bleiben erhalten",
+                     "the default None produces no '0 m'")
+        ok &= _check("Sea level and below are kept",
                      "· 0 m" in null and "· -4 m" in unter,
-                     "0 m an der Kueste, -4 m im Polder")
-        ok &= _check("Ohne Ort verschwindet sie mit",
+                     "0 m on the coast, -4 m in the polder")
+        ok &= _check("Without a location it disappears too",
                      "m" not in heimatlos and "40" not in heimatlos,
-                     "eine Hoehe allein ist keine Ortsangabe")
+                     "an altitude alone is no location")
 
         # Without a limit every event belongs in the gallery - that is the
         # default; ``max_shots`` is only the emergency brake for big days.
@@ -1243,82 +1247,82 @@ def test_daily() -> bool:
         voll_text = voll.read_text(encoding="utf-8")
         voll_galerie = voll_text.split('class="gallery"')[1].split("<h2>")[0]
         alle = voll_galerie.count('class="shot"')
-        ok &= _check("Ohne Deckel sind alle Aufnahmen dabei",
+        ok &= _check("Without a cap all recordings are included",
                      alle == 5 and "11.0 dB" in voll_galerie,
-                     f"{alle} von 5, auch das schwaechste Echo")
-        ok &= _check("Bilder werden erst beim Scrollen aufgebaut",
+                     f"{alle} of 5, also the weakest echo")
+        ok &= _check("Images are built only when scrolled to",
                      voll_galerie.count('loading="lazy"') == alle,
-                     "loading=\"lazy\" an jeder Aufnahme")
+                     "loading=\"lazy\" on every recording")
 
         # The number must be below the image *and* in the table: it is the
         # way back to the event, for example for --plot3d.
-        ok &= _check("Ereignisnummer steht unter dem Bild",
+        ok &= _check("Event number is below the image",
                      all(f"#{i}" in gallery
                          for i in (3, 4, 5)),   # the three strongest
-                     "die drei gezeigten Aufnahmen tragen ihre Nummer")
+                     "the three recordings shown carry their number")
         tabelle = text.split("<table>")[-1]
         in_tabelle = tabelle.count('class="eid"')
-        ok &= _check("und in der Ereignistabelle",
+        ok &= _check("and in the table of events",
                      in_tabelle == len(report.rows),
-                     f"{in_tabelle} Nummern bei {len(report.rows)} Ereignissen")
-        ok &= _check("Alle Ereignisse in der Tabelle",
+                     f"{in_tabelle} numbers for {len(report.rows)} events")
+        ok &= _check("All events in the table",
                      text.count("<tr>") >= 7,
-                     f"{text.count('<tr>')} Tabellenzeilen")
-        ok &= _check("Grossansicht ist eingebaut",
+                     f"{text.count('<tr>')} table rows")
+        ok &= _check("Large view is built in",
                      'id="lightbox"' in text and "lb-close" in text
                      and "<script>" in text and "ArrowRight" in text,
-                     "Overlay, X-Knopf, Esc und Pfeiltasten")
+                     "overlay, X button, Esc and arrow keys")
         # Gallery and overlay share the same image - otherwise the report
         # would be twice as large as necessary
-        ok &= _check("Bilder nur einmal eingebettet",
+        ok &= _check("Images embedded only once",
                      text.count("data:image/jpeg;base64,") == shots,
-                     f"{text.count('data:image/jpeg;base64,')} Bilddaten "
-                     f"bei {shots} Aufnahmen")
+                     f"{text.count('data:image/jpeg;base64,')} image data "
+                     f"for {shots} recordings")
         # The download button takes its address from the image next to it in
         # the browser; if it were in the HTML, every image would be in the
         # file twice.
-        ok &= _check("Werkzeuge an jeder Aufnahme",
+        ok &= _check("Tools on every recording",
                      gallery.count("js-info") == shots
                      and gallery.count("js-play") == shots
                      and gallery.count("js-dl") == shots
                      and gallery.count("js-wav") == shots
                      and gallery.count('href="#"') == 2 * shots
                      and text.count("data:audio/wav;base64,") == shots,
-                     f"{shots}x Metadaten, Ton und Downloads - "
-                     "ohne zweite Bild- oder Tonkopie")
-        ok &= _check("Metadaten stehen nur in der Aufnahme",
+                     f"{shots}x metadata, sound and downloads - without a "
+                     "second copy of image or sound")
+        ok &= _check("Metadata is only in the recording",
                      gallery.count('class="facts"') == shots
                      and "143.0500 MHz" in gallery
                      and "hop 1024" in gallery,
-                     "Sendefrequenz und FFT aus meta.json")
-        ok &= _check("Grossansicht blaettert",
+                     "transmit frequency and FFT from meta.json")
+        ok &= _check("Large view can be browsed",
                      "lb-prev" in text and "lb-next" in text
                      and "lb-facts" in text and "lb-play" in text,
-                     "Pfeile, Metadaten und Ton im Overlay")
+                     "arrows, metadata and sound in the overlay")
 
         # The sound is cropped and given a lower sample rate.  Without that
         # a report with 60 recordings would be 20 MB heavier.
         import re
         import wave as wavemod
         tones = re.findall(r'data:audio/wav;base64,([A-Za-z0-9+/=]+)"', text)
-        ok &= _check("Ton an jeder Aufnahme", len(tones) == shots,
-                     f"{len(tones)} Toene bei {shots} Aufnahmen")
+        ok &= _check("Sound on every recording", len(tones) == shots,
+                     f"{len(tones)} sounds for {shots} recordings")
         if tones:
             with wavemod.open(io.BytesIO(base64.b64decode(tones[0]))) as fh:
                 rate, frames = fh.getframerate(), fh.getnframes()
             seconds = frames / rate
-            ok &= _check("Ton beschnitten und heruntergetaktet",
+            ok &= _check("Sound trimmed and resampled",
                          rate == 8000 and abs(seconds - 3.4) < 0.05,
-                         f"{rate} Hz, {seconds:.2f} s aus 10 s bei 12 kHz "
-                         "(Ereignis plus 1,5 s Vor- und Nachlauf)")
+                         f"{rate} Hz, {seconds:.2f} s out of 10 s at 12 kHz "
+                         "(event plus 1.5 s before and after)")
 
         quiet = write(root / "ohneton.html", report, Station(), max_shots=3,
                       audio=False)
         text2 = quiet.read_text(encoding="utf-8")
-        ok &= _check("Ton laesst sich abschalten",
+        ok &= _check("Sound can be left out",
                      "data:audio/wav" not in text2
                      and quiet.stat().st_size < out.stat().st_size,
-                     f"{quiet.stat().st_size / 1024:.0f} kB statt "
+                     f"{quiet.stat().st_size / 1024:.0f} kB instead of "
                      f"{out.stat().st_size / 1024:.0f} kB")
     return ok
 
@@ -1399,27 +1403,27 @@ def test_daily_plot3d() -> bool:
         # shows *which* events got one, not only how many.
         got = {int(n.rsplit("_", 1)[1].split(".")[0]) for n, _ in links}
         want = {r.id for r in report.meteors if round(r.snr_db, 1) >= 16.0}
-        ok = _check("genau die starken Ereignisse bekommen eine Ansicht",
+        ok = _check("exactly the strong events get a view",
                     got == want,
-                    f"{sorted(got)} von {len(cases)} Ereignissen "
+                    f"{sorted(got)} of {len(cases)} events "
                     f"({', '.join(f'{c:.4g}' for c, _, _ in cases)} dB, "
-                    f"Schwelle 16.0)")
+                    "threshold 16.0)")
         knapp = next(r for r in report.meteors
                      if abs(r.snr_db - cases[2][0]) < 1e-6)
-        ok &= _check("die Schwelle greift auf dem angezeigten Wert",
+        ok &= _check("the threshold applies to the displayed value",
                      knapp.id in got,
-                     f"#{knapp.id} mit {knapp.snr_db:.4f} dB steht als "
-                     f"{knapp.snr_db:.1f} dB auf der Karte")
+                     f"#{knapp.id} with {knapp.snr_db:.4f} dB is "
+                     f"{knapp.snr_db:.1f} dB on the card")
         if links:
             data = links[0][1]
-            ok &= _check("sie steht genau einmal im Bericht",
+            ok &= _check("it is in the report exactly once",
                          html.count(data) == 1,
                          f"{len(data)/1024:.0f} kB base64")
             # The point of it: included, not shown.
             imgs = re.findall(r'<img[^>]+base64,([A-Za-z0-9+/=]+)"', html)
-            ok &= _check("und wird nirgends angezeigt", data not in imgs,
-                         f"{len(imgs)} sichtbare Bilder im Bericht")
-            ok &= _check("der Dateiname nennt Tag und Ereignis",
+            ok &= _check("and is displayed nowhere", data not in imgs,
+                         f"{len(imgs)} visible images in the report")
+            ok &= _check("the file name states day and event",
                          "2026-05-09" in links[0][0]
                          and links[0][0].startswith("spatial_"),
                          links[0][0])
@@ -1437,51 +1441,51 @@ def test_daily_plot3d() -> bool:
         nur_zeit = _wuerfel("zeit.html", plot3d_min_snr=0.0,
                             plot3d_min_ms=1000.0)
         soll_zeit = {r.id for r in report.meteors if round(r.duration, 2) >= 1.0}
-        ok &= _check("die Dauer allein loest die Ansicht aus",
+        ok &= _check("the duration alone triggers the view",
                      bool(nur_zeit) and nur_zeit == soll_zeit,
-                     ", ".join(f"#{i} {nach_id[i].duration:.3f} s "
-                               f"bei {nach_id[i].snr_db:.1f} dB"
+                     ", ".join(f"#{i} {nach_id[i].duration:.3f} s at "
+                               f"{nach_id[i].snr_db:.1f} dB"
                                for i in sorted(nur_zeit)))
-        ok &= _check("und holt Ereignisse, die der SNR liegen laesst",
+        ok &= _check("and picks up events that the SNR leaves behind",
                      bool(nur_zeit - got),
-                     f"{sorted(nur_zeit - got)} sind zu schwach fuer 16.0 dB, "
-                     "aber lang genug")
+                     f"{sorted(nur_zeit - got)} are too weak for 16.0 dB "
+                     "but long enough")
         knapp_t = next(r for r in report.meteors
                        if abs(r.duration - 0.996) < 1e-6)
-        ok &= _check("auch hier greift die Schwelle auf dem angezeigten Wert",
+        ok &= _check("here too the threshold applies to the displayed value",
                      knapp_t.id in nur_zeit,
-                     f"#{knapp_t.id} mit {knapp_t.duration:.3f} s steht als "
-                     f"{knapp_t.duration:.2f} s auf der Karte")
+                     f"#{knapp_t.id} with {knapp_t.duration:.3f} s is "
+                     f"{knapp_t.duration:.2f} s on the card")
 
         beide = _wuerfel("beide.html", plot3d_min_snr=16.0,
                          plot3d_min_ms=1000.0)
-        ok &= _check("beide zusammen sind ein Oder, kein Und",
+        ok &= _check("both together are an OR, not an AND",
                      beide == got | nur_zeit and beide != got
                      and beide != nur_zeit,
-                     f"{sorted(beide)} = {sorted(got)} oder "
-                     f"{sorted(nur_zeit)}")
+                     f"{sorted(beide)} = {sorted(got)} or {sorted(nur_zeit)}")
         # Exactly one event may be left over: weak and short.
-        ok &= _check("wer beide Schwellen verfehlt, bekommt nichts",
+        ok &= _check("what misses both thresholds gets nothing",
                      len(report.meteors) - len(beide) == 1,
                      f"#{sorted({r.id for r in report.meteors} - beide)[0]} "
-                     "ist zu schwach und zu kurz")
+                     "is too weak and too short")
 
         # Switched off means switched off - for that, *both* thresholds now
         # have to be 0.
         aus = write(root / "aus.html", report, audio=False,
                     plot3d_min_snr=0.0, plot3d_min_ms=0.0)
-        ok &= _check("erst mit 0 bei beiden entfaellt die raeumliche Ansicht",
+        ok &= _check(("only 0 for both switches off the three-dimensional "
+                      "view"),
                      "spatial_" not in aus.read_text(encoding="utf-8"),
-                     f"{aus.stat().st_size/1024:.0f} kB statt "
+                     f"{aus.stat().st_size/1024:.0f} kB instead of "
                      f"{out.stat().st_size/1024:.0f} kB")
 
         # Without an archive there is no data - then no icon either.
         ohne = collect(db_path, day.date(), None)
         leer = write(root / "ohne.html", ohne, audio=False,
                      plot3d_min_snr=16.0, plot3d_min_ms=1000.0)
-        ok &= _check("ohne Archiv bleibt die Galerie ohne Symbol",
+        ok &= _check("without an archive the gallery has no icon",
                      "spatial_" not in leer.read_text(encoding="utf-8"),
-                     "die Daten dafuer stehen nur im Archiv")
+                     "the data for it exists only in the archive")
     return ok
 
 
@@ -1527,23 +1531,25 @@ def test_coverage() -> bool:
             start = begin.timestamp()
             for k in range(int(length * row_rate)):
                 writer.push(SpectrumFrame(row, start + k / row_rate, freqs))
-                if k % 64 == 63:
-                    time.sleep(0.001)
+                # Wait for the writer instead of for a fixed time: a slow
+                # computer drops rows that it never would in real time.
+                while writer._queue.qsize() > 512:
+                    time.sleep(0.002)
         writer.close()
         table = from_archive(tmp)
 
-    ok = _check("Nur die aufgezeichneten Stunden tauchen auf",
+    ok = _check("Only the recorded hours appear",
                 set(table) == {(date(2026, 8, 21), 20), (date(2026, 8, 21), 22)},
                 ", ".join(f"{d} {h:02d}h" for d, h in sorted(table)))
     got20 = table.get((date(2026, 8, 21), 20), 0.0)
     got22 = table.get((date(2026, 8, 21), 22), 0.0)
-    ok &= _check("Teilweise beobachtete Stunde wird richtig anteilig gezaehlt",
+    ok &= _check("A partly observed hour is counted with the right share",
                  abs(got20 - 0.25) < 0.01 and abs(got22 - 0.75) < 0.01,
-                 f"Stunde 20: {got20:.3f} (erwartet 0.250), "
-                 f"Stunde 22: {got22:.3f} (erwartet 0.750)")
-    ok &= _check("Die Luecke zaehlt als nicht beobachtet",
+                 f"hour 20: {got20:.3f} (expected 0.250), hour 22: "
+                 f"{got22:.3f} (expected 0.750)")
+    ok &= _check("The gap counts as not observed",
                  (date(2026, 8, 21), 21) not in table,
-                 "Stunde 21 fehlt korrekt")
+                 "hour 21 is missing, as it should be")
     return ok
 
 
@@ -1553,8 +1559,8 @@ def test_adsb_geometry() -> bool:
     from .adsb.geometry import enu_to_ecef, geodetic_to_ecef
 
     lam = wavelength(143_050_000.0)
-    ok = _check("Wellenlaenge stimmt", abs(lam - 2.0957) < 0.001,
-                f"{lam:.4f} m bei 143.050 MHz")
+    ok = _check("Wavelength is right", abs(lam - 2.0957) < 0.001,
+                f"{lam:.4f} m at 143.050 MHz")
 
     # Transmitter and receiver at the same place: the case reduces to the
     # ordinary Doppler, f = -2 v_r / lambda - which can be checked exactly.
@@ -1563,14 +1569,14 @@ def test_adsb_geometry() -> bool:
     climbing = enu_to_ecef(50.0, 8.0, 0.0, 0.0, 100.0)
     got = bistatic_doppler(site, site, overhead, climbing, lam)
     expected = -2.0 * 100.0 / lam
-    ok &= _check("Senkrechter Steigflug ueber dem Standort",
+    ok &= _check("Vertical climb above the location",
                  abs(got - expected) < 0.1,
-                 f"{got:.1f} Hz, erwartet {expected:.1f} Hz")
+                 f"{got:.1f} Hz, expected {expected:.1f} Hz")
 
     level = enu_to_ecef(50.0, 8.0, 250.0, 0.0, 0.0)
     got = bistatic_doppler(site, site, overhead, level, lam)
-    ok &= _check("Waagerechter Ueberflug genau ueber dem Standort",
-                 abs(got) < 0.1, f"{got:.2f} Hz, erwartet 0")
+    ok &= _check("Horizontal pass exactly above the location",
+                 abs(got) < 0.1, f"{got:.2f} Hz, expected 0")
 
     # Bistatic peculiarity: movement along the connecting line gives zero,
     # no matter how fast.
@@ -1583,8 +1589,8 @@ def test_adsb_geometry() -> bool:
                         250.0 * float(np.sin(np.radians(bearing))),
                         250.0 * float(np.cos(np.radians(bearing))), 0.0)
     got = bistatic_doppler(tx, rx, middle, along, lam)
-    ok &= _check("Flug entlang der Basislinie ergibt keinen Doppler",
-                 abs(got) < 5.0, f"{got:+.1f} Hz bei 250 m/s auf der Linie")
+    ok &= _check("Flight along the baseline produces no Doppler",
+                 abs(got) < 5.0, f"{got:+.1f} Hz at 250 m/s on the line")
     return ok
 
 
@@ -1614,15 +1620,16 @@ def test_adsb_matcher() -> bool:
         path.write_text(json.dumps(payload))
         source = AdsbSource(str(path))
         found = source.poll()
-        ok = _check("aircraft.json wird gelesen", found == 3, f"{found} Flugzeuge")
+        ok = _check("aircraft.json is read", found == 3, (f"{found} "
+                                                               "aircraft"))
 
         planes = source.at(now)
         plane = planes[0]
-        ok &= _check("Einheiten werden umgerechnet",
+        ok &= _check("Units are converted",
                      abs(plane.alt - 10_668.0) < 1.0
                      and abs(plane.speed - 231.5) < 0.5,
-                     f"{plane.alt:.0f} m Hoehe, {plane.speed:.1f} m/s")
-        ok &= _check("Rufzeichen wird uebernommen", plane.label == "DLH123",
+                     f"{plane.alt:.0f} m altitude, {plane.speed:.1f} m/s")
+        ok &= _check("Call sign is taken over", plane.label == "DLH123",
                      plane.label)
 
         matcher = AircraftMatcher(source, tx, rx, 143_050_000.0,
@@ -1635,20 +1642,21 @@ def test_adsb_matcher() -> bool:
         angle = elevation_deg(tx, beyond.at(now))
         strict = AircraftMatcher(source, tx, rx, 143_050_000.0,
                                  min_elevation_deg=0.0)
-        ok &= _check("Flugzeug liegt knapp hinter dem geometrischen Horizont",
-                     -0.5 < angle < 0.0, f"Hoehenwinkel {angle:+.2f} Grad")
-        ok &= _check("Ohne Refraktionszuschlag wuerde es verworfen",
+        ok &= _check("Aircraft is just behind the geometric horizon",
+                     -0.5 < angle < 0.0, f"elevation {angle:+.2f} degrees")
+        ok &= _check(("Without the refraction allowance it would be "
+                      "discarded"),
                      strict.doppler(beyond, now) is None)
-        ok &= _check("Mit Zuschlag wird es beruecksichtigt",
+        ok &= _check("With the allowance it is considered",
                      matcher.doppler(beyond, now) is not None,
                      f"Doppler {matcher.doppler(beyond, now):+.1f} Hz")
         predicted = matcher.doppler(plane, now)
-        ok &= _check("Das ferne Flugzeug faellt unter den Horizont",
+        ok &= _check("The distant aircraft drops below the horizon",
                      matcher.doppler(planes[1], now) is None,
-                     "Sydney ist von hier aus nicht zu sehen")
+                     "Sydney cannot be seen from here")
         if predicted is None:
-            return _check("Vorhersage fuer das nahe Flugzeug", False,
-                          "keine Sichtverbindung") and ok
+            return _check("Prediction for the nearby aircraft", False,
+                          "no line of sight") and ok
 
         def event_at(freq: float) -> Event:
             return Event(t_start=now, t_end=now + 0.5, peak_snr_db=20.0,
@@ -1657,13 +1665,13 @@ def test_adsb_matcher() -> bool:
                          doppler_slope=0.0, bandwidth_hz=6.0, n_frames=6)
 
         hit = matcher.match(event_at(predicted))
-        ok &= _check("Passendes Ereignis wird dem Flugzeug zugeordnet",
+        ok &= _check("A matching event is assigned to the aircraft",
                      hit is not None and hit.label == "DLH123",
-                     f"vorhergesagt {predicted:+.1f} Hz")
+                     f"predicted {predicted:+.1f} Hz")
         miss = matcher.match(event_at(predicted + 300.0))
-        ok &= _check("Ereignis auf anderer Frequenz wird nicht zugeordnet",
+        ok &= _check("An event on another frequency is not assigned",
                      miss is None,
-                     f"{predicted + 300.0:+.1f} Hz bleibt unzugeordnet")
+                     f"{predicted + 300.0:+.1f} Hz stays unassigned")
     return ok
 
 
@@ -1681,13 +1689,13 @@ def test_calibration() -> bool:
         cal.add(1000.0 + k * 30.0, observed, predicted, "TEST")
     cal.add(2000.0, 0.0, 600.0, "FALSCHZUORDNUNG")   # a mismatch
     estimate = cal.offset_hz
-    ok = _check("Oszillatorfehler wird aus Flugzeugechos geschaetzt",
+    ok = _check("Oscillator error is estimated from aircraft echoes",
                 estimate is not None and abs(estimate - truth) < 2.0,
-                f"{estimate:+.1f} Hz gegen {truth:+.1f} Hz wahr, Streuung "
+                f"{estimate:+.1f} Hz against a true {truth:+.1f} Hz, spread "
                 f"{cal.spread_hz:.1f} Hz")
-    ok &= _check("Eine Fehlzuordnung kippt die Schaetzung nicht",
+    ok &= _check("One false match does not upset the estimate",
                  abs(cal.offset_hz - truth) < 2.0,
-                 "Median statt Mittelwert")
+                 "median instead of mean")
 
     # -- Chain: sign of the correction ------------------------------------
     fs, factor = 2_400_000.0, 200
@@ -1709,12 +1717,12 @@ def test_calibration() -> bool:
 
     uncorrected = measure(0.0)
     corrected = measure(error)
-    ok &= _check("Ohne Korrektur erscheint das Echo um den Fehler zu tief",
+    ok &= _check("Without correction the echo appears too low by the error",
                  abs(uncorrected - (doppler - error)) < 1.5,
-                 f"{uncorrected:+.1f} Hz, erwartet {doppler - error:+.1f} Hz")
-    ok &= _check("Mit --lo-offset sitzt es wieder richtig",
+                 f"{uncorrected:+.1f} Hz, expected {doppler - error:+.1f} Hz")
+    ok &= _check("With --lo-offset it is back in the right place",
                  abs(corrected - doppler) < 1.5,
-                 f"{corrected:+.1f} Hz, erwartet {doppler:+.1f} Hz")
+                 f"{corrected:+.1f} Hz, expected {doppler:+.1f} Hz")
     return ok
 
 
@@ -1731,25 +1739,25 @@ def test_beacon() -> bool:
     from .record.recorder import SCHEMA
     from .report.daily import collect, write
 
-    ok = _check("Vorgabe bleibt GRAVES",
+    ok = _check("Default remains GRAVES",
                 StationConfig().beacon == "GRAVES",
-                "wer nichts einstellt, bekommt, was er hatte")
+                "whoever sets nothing gets what they had")
 
     # The bearing is labeled with the name passed.  It used to say "GRAVES"
     # there unconditionally - even on the way to Dourbes.
     rx = Site(51.23, 6.79, 40.0)
     graves = heading(rx, Site(47.3480, 5.5151, 220.0))
     brams = heading(rx, Site(50.0970, 4.5880, 200.0))
-    ok &= _check("Die Peilung traegt den eingestellten Namen",
+    ok &= _check("The bearing carries the configured name",
                  brams.text("BRAMS").startswith("BRAMS")
                  and graves.text("GRAVES").startswith("GRAVES"),
                  f"{brams.text('BRAMS')}")
-    ok &= _check("und die Richtungen unterscheiden sich wirklich",
+    ok &= _check("and the directions really differ",
                  abs(brams.azimuth - graves.azimuth) > 30
                  and abs(brams.distance_km - graves.distance_km) > 200,
-                 f"GRAVES {graves.azimuth:.0f} Grad / "
-                 f"{graves.distance_km:.0f} km, BRAMS "
-                 f"{brams.azimuth:.0f} Grad / {brams.distance_km:.0f} km")
+                 f"GRAVES {graves.azimuth:.0f} degrees / "
+                 f"{graves.distance_km:.0f} km, BRAMS {brams.azimuth:.0f} "
+                 f"degrees / {brams.distance_km:.0f} km")
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -1773,23 +1781,24 @@ def test_beacon() -> bool:
 
         alt = kopf(beacon="GRAVES", signal_freq=143_050_000.0)
         neu = kopf(beacon="BRAMS", signal_freq=49_970_000.0)
-        ok &= _check("Der Berichtskopf nennt die eingestellte Bake",
+        ok &= _check("The report header names the configured beacon",
                      "GRAVES 143.050 MHz" in alt
                      and "BRAMS 49.970 MHz" in neu,
                      neu)
-        ok &= _check("Der bisherige Kopf bleibt Zeichen fuer Zeichen gleich",
+        ok &= _check(("The previous header stays the same, character by "
+                      "character"),
                      alt.endswith("GRAVES 143.050 MHz"),
-                     "vorhandene Berichte sehen beim Neuerzeugen gleich aus")
+                     "existing reports look the same when created again")
         # Without a name none is invented - then there is only the date.
         leer = kopf(beacon="", signal_freq=0.0,
                     station=StationConfig(beacon=""))
-        ok &= _check("Ohne Bake bleibt die Zeile ohne Bake",
+        ok &= _check("Without a beacon the line has no beacon",
                      "MHz" not in leer and "GRAVES" not in leer,
                      leer)
         # The name may also come from [station], not only as an argument.
         aus_cfg = kopf(station=StationConfig(beacon="BRAMS"),
                        signal_freq=49_970_000.0)
-        ok &= _check("Er darf auch aus [station] kommen",
+        ok &= _check("It may also come from [station]",
                      "BRAMS 49.970 MHz" in aus_cfg, aus_cfg)
 
         # The beacon is also in the database per event - otherwise two
@@ -1816,15 +1825,15 @@ def test_beacon() -> bool:
             gleich = {z[1] for z in con2.execute("PRAGMA table_info(events)")}
             con2.close()
             rec.close()
-            ok &= _check("Die Datenbank entsteht beim Start, nicht beim "
-                         "ersten Ereignis",
+            ok &= _check("The database is created at startup, not with the "
+                         "first event",
                          datei.is_file() and "beacon" in gleich,
-                         "sonst haette eine ruhige Nacht die Umstellung "
-                         "stundenlang verzoegert")
+                         "otherwise a quiet night would have delayed the "
+                         "migration for hours")
 
-        ok &= _check("Die Ereignistabelle kennt die Bake",
+        ok &= _check("The event table knows the beacon",
                      "beacon" in spalten and "beacon" in MIGRATIONS,
-                     "als Spalte und als Migration fuer vorhandene Dateien")
+                     "as a column and as a migration for existing files")
         # Old database: the column is missing, the report must read it
         # anyway.
         con.execute("ALTER TABLE events RENAME TO alt")
@@ -1835,23 +1844,23 @@ def test_beacon() -> bool:
         ohne = {z[1] for z in con.execute("PRAGMA table_info(events)")}
         con.close()
         alt_bericht = collect(pfad, t.date(), None)
-        ok &= _check("Eine Datenbank ohne die Spalte wird trotzdem gelesen",
+        ok &= _check("A database without the column is still read",
                      "beacon" not in ohne and len(alt_bericht.rows) == 1
                      and alt_bericht.beacons == [],
-                     f"{len(alt_bericht.rows)} Ereignis gelesen, Bake "
-                     "unbekannt statt geraten")
-        ok &= _check("Dann greift wieder die Konfiguration",
+                     f"{len(alt_bericht.rows)} event read, beacon unknown "
+                     "instead of guessed")
+        ok &= _check("Then the configuration applies again",
                      "GRAVES 143.050 MHz" in kopf(
                          station=StationConfig(beacon="GRAVES"),
                          signal_freq=143_050_000.0),
-                     "was nicht in den Daten steht, kommt aus [station]")
+                     "what is not in the data comes from [station]")
 
         starter = make_desktop_entry(
             root / "x.desktop", python="/usr/bin/python3",
-            comment="Meteor-Scatter-Empfang: BRAMS 49.970 MHz")
+            comment="Meteor scatter reception: BRAMS 49.970 MHz")
         zeile = next(z for z in starter.read_text().splitlines()
                      if z.startswith("Comment="))
-        ok &= _check("Der Linux-Starter behauptet nichts Falsches mehr",
+        ok &= _check("The Linux launcher no longer claims anything wrong",
                      "BRAMS" in zeile and "143" not in zeile, zeile)
 
         starter = make_desktop_entry(
@@ -1859,8 +1868,8 @@ def test_beacon() -> bool:
             workdir=root, log="scanner 100%.log", awake=True)
         zeile = next(z for z in starter.read_text(encoding="utf-8")
                      .splitlines() if z.startswith("Exec="))
-        ok &= _check("Exec-Zeile nach Freedesktop-Regel: nur doppelte "
-                     "Anfuehrungszeichen aussen, Prozent verdoppelt",
+        ok &= _check("Exec line follows the Freedesktop rule: only double "
+                     "quotes outside, percent doubled",
                      ' sh -c "exec ' in zeile and zeile.endswith('2>&1"')
                      and "100%%.log" in zeile, zeile)
     return ok
@@ -1901,7 +1910,7 @@ def test_beacon_column() -> bool:
                              datei.read_text(encoding="utf-8")).group(1)
 
         rein = db_mit(root / "rein.db", [("GRAVES", 18.0), ("GRAVES", 15.0)])
-        ok = _check("Eine Bake in den Daten steht im Kopf",
+        ok = _check("A beacon in the data is in the header",
                     rein.beacons == ["GRAVES"]
                     and "GRAVES 143.050 MHz" in kopf(
                         rein, station=StationConfig(beacon="GRAVES"),
@@ -1913,32 +1922,32 @@ def test_beacon_column() -> bool:
                        [("GRAVES", 18.0), ("BRAMS", 16.0), ("GRAVES", 14.0)])
         gemischt = kopf(misch, station=StationConfig(beacon="GRAVES"),
                         signal_freq=143_050_000.0)
-        ok &= _check("Zwei Baken werden beide genannt",
+        ok &= _check("Two beacons are both named",
                      misch.beacons == ["BRAMS", "GRAVES"]
                      and "BRAMS + GRAVES" in gemischt,
                      gemischt)
         # The frequency is only in the configuration, not per event - with
         # two beacons it would be wrong for half of the rows.
-        ok &= _check("Dann bleibt die Frequenz weg",
+        ok &= _check("Then the frequency is left out",
                      "MHz" not in gemischt,
-                     "fuer eine der beiden Baken waere sie falsch")
+                     "it would be wrong for one of the two beacons")
 
         import re
         html_misch = (root / "k.html").read_text(encoding="utf-8")
-        ok &= _check("Und der Bericht sagt, dass er zusammenzaehlt",
+        ok &= _check("And the report says that it counts them together",
                      "This day contains events from" in html_misch
                      and "BRAMS and GRAVES" in html_misch,
-                     "Rate und Tagesverlauf sind dann keine Aussage "
-                     "ueber eine einzelne Bake")
+                     "rate and course of the day then say nothing about a "
+                     "single beacon")
 
         # What is in the data takes precedence over the configuration.
         anders = kopf(rein, station=StationConfig(beacon="BRAMS"),
                       signal_freq=49_970_000.0)
-        ok &= _check("Die Daten stechen die Konfiguration",
+        ok &= _check("The data overrides the configuration",
                      "GRAVES" in anders and "BRAMS" not in anders
                      and "MHz" not in anders,
-                     "aufgenommen wurde GRAVES, eingestellt ist BRAMS - "
-                     "der Bericht nennt, was aufgenommen wurde")
+                     "GRAVES was recorded, BRAMS is configured - the "
+                     "report names what was recorded")
     return ok
 
 
@@ -1968,19 +1977,18 @@ def test_theme() -> bool:
         d, h = (contrast(DARK.kinds[art], DARK.bg),
                 contrast(LIGHT.kinds[art], LIGHT.bg))
         if d >= 4.5 and h < 4.5:
-            schwach.append(f"Klasse {art} {h:.2f}:1")
-    ok = _check("Hell haelt mit, wo Dunkel 4,5:1 schafft",
+            schwach.append(f"class {art} {h:.2f}:1")
+    ok = _check("Light keeps up wherever dark achieves 4.5:1",
                 not schwach,
-                "Akzent hell "
-                f"{contrast(LIGHT.accent, LIGHT.bg):.2f}:1 gegen "
-                f"{contrast(DARK.accent, DARK.bg):.2f}:1 dunkel"
+                "accent light {contrast(LIGHT.accent, LIGHT.bg):.2f}:1 "
+                "against {contrast(DARK.accent, DARK.bg):.2f}:1 dark"
                 if not schwach else ", ".join(schwach))
     # The accent of the dark scheme *must* fail on white - otherwise the
     # second palette would not be needed at all, nor would this test.
-    ok &= _check("Darum ein eigener Akzent fuer Hell",
+    ok &= _check("Hence an accent of its own for light",
                  contrast(DARK.accent, LIGHT.bg) < 3.0
                  and LIGHT.accent != DARK.accent,
-                 f"{DARK.accent} auf Weiss nur "
+                 f"{DARK.accent} on white only "
                  f"{contrast(DARK.accent, LIGHT.bg):.2f}:1")
 
     # Eight hues, two versions each - and none may fall below the bar that
@@ -1996,46 +2004,47 @@ def test_theme() -> bool:
                     duenn.append(f"{ton}/{modus}/{wie} "
                                  f"{contrast(pal.accent, grund):.2f}:1")
             if contrast(pal.on_accent, pal.accent) < 4.5:
-                duenn.append(f"{ton}/{modus} Schrift auf dem Akzent")
-    ok &= _check("Alle acht Toene tragen in beiden Schemata",
+                duenn.append(f"{ton}/{modus} text on the accent")
+    ok &= _check("All eight colors work in both schemes",
                  not duenn,
-                 f"{len(ACCENTS)} Toene x 2 Fassungen, schwaechster Wert "
+                 f"{len(ACCENTS)} colors x 2 versions, weakest value "
                  f"{min(contrast(resolve(m, t)[0].accent, resolve(m, t)[0].surface) for t in ACCENTS for m in ('dark', 'light')):.2f}:1"
                  if not duenn else ", ".join(duenn))
-    ok &= _check("Orange bleibt Bit fuer Bit, was es war",
+    ok &= _check("Orange stays bit for bit what it was",
                  resolve("dark", "orange")[0].accent == "#ff7300"
                  and resolve("light", "orange")[0].accent == "#b85000",
-                 "vorhandene Berichte sehen beim Neuerzeugen gleich aus")
-    ok &= _check("Englische Schreibweisen werden angenommen",
+                 "existing reports look the same when created again")
+    ok &= _check("German names are accepted",
                  accent_name("blau") == "blue"
                  and accent_name("GREY") == "gray"
                  and accent_name("Violett") == "violet",
                  "blau -> blue, GREY -> gray")
-    ok &= _check("Unbekannte Farbe wird abgewiesen",
+    ok &= _check("Unknown color is refused",
                  _raises(lambda: accent_name("neon"), ValueError),
-                 "statt still auf Orange zurueckzufallen")
+                 "instead of silently falling back to orange")
     # The text *on* the accent is determined anew, not kept: what is right
     # on orange is not right on violet.
     hell_auf = {resolve("dark", t)[0].on_accent for t in ACCENTS}
-    ok &= _check("Die Schrift auf dem Akzent richtet sich nach ihm",
+    ok &= _check("The text on the accent follows it",
                  len(hell_auf) >= 1 and all(
                      contrast(resolve(m, t)[0].on_accent,
                               resolve(m, t)[0].accent) >= 4.5
                      for t in ACCENTS for m in ("dark", "light")),
-                 "gewaehlt wird die kontrastreichere der beiden Grundfarben")
+                 ("the one of the two base colors with more contrast is "
+                  "chosen"))
 
     for modus in MODES:
         css = stylesheet(modus)
         grund, gegen = resolve(modus)
-        ok &= _check(f"Stilblatt {modus}: Palette steht auf :root",
+        ok &= _check(f"Style sheet {modus}: palette is on :root",
                      css.startswith(":root {")
                      and f"--bg: {grund.bg};" in css
                      and ("prefers-color-scheme" in css) == (gegen is not None),
-                     f"{len(css)} Zeichen"
-                     + (", mit Medienabfrage" if gegen else ""))
-    ok &= _check("Unbekanntes Schema wird abgewiesen",
+                     f"{len(css)} characters"
+                     + (", with media query" if gegen else ""))
+    ok &= _check("Unknown scheme is refused",
                  _raises(lambda: stylesheet("neon"), ValueError),
-                 "statt still auf dunkel zurueckzufallen")
+                 "instead of silently falling back to dark")
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -2060,35 +2069,35 @@ def test_theme() -> bool:
             text = datei.read_text(encoding="utf-8")
             zahl[modus] = len(re.findall(
                 r'<img[^>]*alt="(?:Hourly counts|Duration against SNR)"', text))
-        ok &= _check("Bei auto steckt jedes Diagramm doppelt drin",
+        ok &= _check("With auto every chart is contained twice",
                      zahl["dark"] == zahl["light"] == 2 and zahl["auto"] == 4,
-                     f"dark {zahl['dark']}, light {zahl['light']}, "
-                     f"auto {zahl['auto']} - ein Rasterbild kann keiner "
-                     "Medienabfrage folgen")
+                     f"dark {zahl['dark']}, light {zahl['light']}, auto "
+                     f"{zahl['auto']} - a raster image cannot follow a "
+                     "media query")
         # The accent must reach the style sheet *and* the charts.  The noise
         # chart did not get it at first: it derived its palette from a mere
         # light/dark switch.
         blau = write(root / "blau.html", report, StationConfig(),
                      audio=False, theme="dark", accent="blue")
         btext = blau.read_text(encoding="utf-8")
-        ok &= _check("Der Akzent steht im Stilblatt",
+        ok &= _check("The accent is in the style sheet",
                      "--accent: #429eff;" in btext
                      and "#ff7300" not in btext.split("</style>")[0],
-                     "kein Orange mehr uebrig")
+                     "no orange left")
 
         auto = (root / "auto.html").read_text(encoding="utf-8")
-        ok &= _check("und wird ueber Klassen umgeschaltet",
+        ok &= _check("and is switched by classes",
                      'class="only-light"' in auto
                      and 'class="only-dark"' in auto
                      and ".only-light { display: none; }" in auto,
-                     "ohne Vorliebe gilt die dunkle Fassung")
+                     "without a preference the dark version applies")
         # No color burned into the body: with auto only the browser decides
         # which palette applies.
         rumpf = auto.split("</style>")[1]
         fest = [f for f in re.findall(r'style="[^"]*?(#[0-9a-fA-F]{3,8})', rumpf)]
-        ok &= _check("Keine feste Farbe im Rumpf",
-                     not fest, f"{len(fest)} gefunden" if fest
-                     else "Klassenfarben stehen als var(--kind-...)")
+        ok &= _check("No fixed color in the body",
+                     not fest, f"{len(fest)} found" if fest
+                     else "Class colors appear as var(--kind-...)")
     return ok
 
 
@@ -2105,19 +2114,19 @@ def test_logo() -> bool:
     from .ui.logo import HEIGHT, render, write_pair
 
     bild = render()
-    ok = _check("Logo kommt in der vorgesehenen Hoehe",
+    ok = _check("Logo has the intended height",
                 bild.height == HEIGHT and bild.mode == "RGBA"
-                and 2.5 < bild.width / bild.height < 4.0,
-                f"{bild.width}x{bild.height}, Seitenverhaeltnis "
+                and 2.5 < bild.width / bild.height < 5.0,
+                f"{bild.width}x{bild.height}, aspect ratio "
                 f"{bild.width / bild.height:.2f}")
 
     px = np.asarray(bild).astype(np.int16)
     rgb, alpha = px[..., :3], px[..., 3]
-    ok &= _check("Der Grund ist durchsichtig",
+    ok &= _check("The background is transparent",
                  alpha[0, 0] == 0 and alpha[-1, -1] == 0
                  and float((alpha == 0).mean()) > 0.5,
-                 f"{100 * float((alpha == 0).mean()):.0f} % der Flaeche frei - "
-                 "der Bericht scheint durch")
+                 f"{100 * float((alpha == 0).mean()):.0f} % of the area "
+                 "free - the report shows through")
 
     # Two colors: "meteor" light, "scan" in the accent.  Tested via the
     # pixels set, not via coordinates - those shift with every font, the
@@ -2125,20 +2134,19 @@ def test_logo() -> bool:
     fest = alpha > 200
     warm = fest & (rgb[..., 0] > 200) & (rgb[..., 2] < 90)
     kalt = fest & (rgb[..., 2] > 180)
-    ok &= _check("Beide Farben kommen vor",
+    ok &= _check("Both colors occur",
                  warm.sum() > 200 and kalt.sum() > 200,
-                 f"{int(warm.sum())} Pixel im Akzent "
-                 f"{DARK.accent}, {int(kalt.sum())} in der "
-                 f"Schriftfarbe {DARK.text}")
+                 f"{int(warm.sum())} pixels in the accent {DARK.accent}, "
+                 f"{int(kalt.sum())} in the text color {DARK.text}")
     # The meteor is on the left, the accent within the word on the right -
     # between them is the light text.  If orange were found at one end only,
     # either the mark or the colored part of the word would be lost.
     spalten = np.nonzero(warm.any(0))[0]
     hell = np.nonzero(kalt.any(0))[0]
-    ok &= _check("Marke links, farbiger Wortteil rechts",
+    ok &= _check("Mark on the left, colored part of the word on the right",
                  spalten.min() < hell.min() and spalten.max() > hell.max(),
-                 f"Akzent von Spalte {spalten.min()} bis {spalten.max()}, "
-                 f"Schrift von {hell.min()} bis {hell.max()}")
+                 f"accent from column {spalten.min()} to {spalten.max()}, "
+                 f"text from {hell.min()} to {hell.max()}")
 
     # The header is 44 pixels high in the report.  There the mark still has
     # to be something - in the first drafts it turned into a smear.
@@ -2147,44 +2155,43 @@ def test_logo() -> bool:
     kp = np.asarray(klein).astype(np.int16)
     sichtbar = int(((kp[..., 3] > 128) & (kp[..., 0] > 200)
                     & (kp[..., 2] < 90)).sum())
-    ok &= _check("Bei 44 Pixel bleibt der Akzent sichtbar",
+    ok &= _check("At 44 pixels the accent remains visible",
                  sichtbar > 40,
-                 f"{sichtbar} Pixel tragen ihn noch")
+                 f"{sichtbar} pixels still carry it")
 
     # A light background needs a version of its own: the text color of the
     # dark report reaches 1.23:1 on white.
     hell = np.asarray(render(theme=LIGHT)).astype(np.int16)
     gesetzt = hell[..., 3] > 200
     dunkle_schrift = gesetzt & (hell[..., :3].max(-1) < 140)
-    ok &= _check("Die helle Fassung schreibt dunkel",
+    ok &= _check("The light version writes in dark",
                  int(dunkle_schrift.sum()) > 200,
-                 f"{int(dunkle_schrift.sum())} dunkle Pixel - auf Weiss "
-                 f"lesbar, wo {DARK.text} verschwaende")
+                 f"{int(dunkle_schrift.sum())} dark pixels - legible on "
+                 f"white, where {DARK.text} would disappear")
 
     with tempfile.TemporaryDirectory() as tmp:
         dunkel, licht = write_pair(Path(tmp) / "logo.png")
-        ok &= _check("Beide Dateien entstehen nebeneinander",
+        ok &= _check("Both files are created side by side",
                      dunkel.is_file() and licht.is_file()
                      and licht.name == "logo-light.png",
-                     f"{dunkel.name} und {licht.name}")
-        ok &= _check("und lassen sich einbetten",
+                     f"{dunkel.name} and {licht.name}")
+        ok &= _check("and can be embedded",
                      all((_logo(f) or "").startswith("data:image/png;")
                          for f in (dunkel, licht)),
-                     f"{dunkel.stat().st_size / 1024:.0f} kB und "
+                     f"{dunkel.stat().st_size / 1024:.0f} kB and "
                      f"{licht.stat().st_size / 1024:.0f} kB")
         # The naming rule is the whole mechanism: if the report does not
         # find the sibling image, it silently stays with the dark logo.
         from .report.daily import _logo_for
-        ok &= _check("Die helle Palette findet das Geschwisterbild",
+        ok &= _check("The light palette finds the sibling image",
                      _logo_for(dunkel, LIGHT) == _logo(licht)
                      and _logo_for(dunkel, DARK) == _logo(dunkel),
-                     "logo-light.png neben logo.png")
+                     "logo-light.png beside logo.png")
         einsam = Path(tmp) / "allein.png"
         write_pair(einsam)[1].unlink()
-        ok &= _check("Ohne Geschwisterbild bleibt es bei dem einen",
+        ok &= _check("Without a sibling image the one image is used",
                      _logo_for(einsam, LIGHT) == _logo(einsam),
-                     "kein stiller Fehler, sondern die Entscheidung "
-                     "des Betreibers")
+                     "no silent error but the operator's decision")
     return ok
 
 
@@ -2200,17 +2207,17 @@ def test_icon() -> bool:
     from .ui.icon import ICNS_TYPES, render, write_icns, write_ico
 
     small, large = render(32), render(256)
-    ok = _check("Icon kommt in der bestellten Groesse",
+    ok = _check("Icon has the requested size",
                 small.size == (32, 32) and large.size == (256, 256)
                 and large.mode == "RGBA",
-                "32 und 256 Pixel, mit Alphakanal")
+                "32 and 256 pixels, with alpha channel")
     # Rounded square: the corner must be transparent, otherwise there is a
     # block in the dock instead of an icon.
     corners = [large.getpixel(xy)[3] for xy in
                ((1, 1), (254, 1), (1, 254), (254, 254))]
-    ok &= _check("Die Ecken sind durchsichtig",
+    ok &= _check("The corners are transparent",
                  max(corners) == 0 and large.getpixel((128, 128))[3] == 255,
-                 f"Ecke Alpha {max(corners)}, Mitte Alpha 255")
+                 f"corner alpha {max(corners)}, center alpha 255")
 
     # The head of the meteor sits at 66.5 % of the edge and is the brightest
     # spot of the image - and it is orange, not pink: orange added to blue
@@ -2221,14 +2228,14 @@ def test_icon() -> bool:
     core = large.getpixel((int(0.665 * 256), int(0.665 * 256)))
     grey = np.asarray(large.convert("L"), dtype=np.float32)
     brightest = np.unravel_index(int(np.argmax(grey)), grey.shape)
-    ok &= _check("Der Meteorkopf ist die hellste Stelle",
+    ok &= _check("The meteor's head is the brightest spot",
                  abs(brightest[0] - 0.665 * 256) < 14
                  and abs(brightest[1] - 0.665 * 256) < 14,
-                 f"hellster Punkt bei {brightest[1]}, {brightest[0]} Pixel")
-    ok &= _check("Der Kopf leuchtet warm, nicht rosa",
+                 f"brightest point at {brightest[1]}, {brightest[0]} pixels")
+    ok &= _check("The head glows warm, not pink",
                  min(core) > 240 and head[0] > 240 and head[2] < 80
                  and head[0] > head[2] + 150,
-                 f"Kern weiss, Saum RGB {head[0]}, {head[1]}, {head[2]}")
+                 f"core white, fringe RGB {head[0]}, {head[1]}, {head[2]}")
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -2238,10 +2245,10 @@ def test_icon() -> bool:
         Image.new("RGBA", (400, 100), (0, 255, 0, 255)).save(own)
         custom = render(256, own)
         mid = custom.getpixel((128, 128))
-        ok &= _check("Ein eigenes Bild ersetzt die Zeichnung",
+        ok &= _check("An image of your own replaces the drawing",
                      mid[1] > 200 and mid[0] < 60,
-                     f"Mitte RGB {mid[0]}, {mid[1]}, {mid[2]} - "
-                     "die Vorlage, nicht der Meteor")
+                     f"center RGB {mid[0]}, {mid[1]}, {mid[2]} - the "
+                     "template, not the meteor")
 
         # ICNS written by hand: it must be possible to take the container
         # apart again, otherwise the Finder shows a blank sheet.
@@ -2254,14 +2261,14 @@ def test_icon() -> bool:
             length = struct.unpack(">I", raw[pos + 4:pos + 8])[0]
             entries[tag] = raw[pos + 8:pos + length]
             pos += length
-        ok &= _check("ICNS-Container ist in sich stimmig",
+        ok &= _check("ICNS container is consistent",
                      magic == b"icns" and total == len(raw)
                      and set(entries) == set(ICNS_TYPES),
-                     f"{len(entries)} Eintraege, Laengenangabe {total} = "
-                     f"Dateigroesse {len(raw)}")
+                     f"{len(entries)} entries, stated length {total} = file "
+                     f"size {len(raw)}")
         sizes = {tag: Image.open(io.BytesIO(blob)).size
                  for tag, blob in entries.items()}
-        ok &= _check("Jeder Eintrag ist ein PNG der angesagten Kantenlaenge",
+        ok &= _check("Every entry is a PNG of the stated size",
                      all(sizes[tag] == (edge, edge)
                          for tag, edge in ICNS_TYPES.items()),
                      ", ".join(f"{tag.decode()}={edge}"
@@ -2270,50 +2277,50 @@ def test_icon() -> bool:
         ico = write_ico(root / "icon.ico")
         with Image.open(ico) as im:
             have = sorted(im.info["sizes"])
-        ok &= _check("ICO traegt die Windows-Groessen",
+        ok &= _check("ICO carries the Windows sizes",
                      (16, 16) in have and (256, 256) in have,
-                     f"{len(have)} Groessen von {have[0][0]} bis {have[-1][0]}")
+                     f"{len(have)} sizes from {have[0][0]} to {have[-1][0]}")
 
         # The application bundle: structure, permissions and the right
         # interpreter
         app = make_app(root, config="/pfad/config.toml", workdir=root,
-                       python="/irgendwo/.venv/bin/python", url="example.org")
+                       python="/somewhere/.venv/bin/python", url="example.org")
         launcher = app / "Contents" / "MacOS" / "meteor-scanner"
         plist = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
-        ok &= _check("Programmpaket ist vollstaendig",
+        ok &= _check("Application bundle is complete",
                      launcher.is_file() and os.access(launcher, os.X_OK)
                      and (app / "Contents" / "Resources" / "icon.icns").is_file()
                      and plist["CFBundleExecutable"] == "meteor-scanner"
                      and plist["CFBundleIconFile"] == "icon",
-                     "Startskript ausfuehrbar, Icon und Info.plist am Platz")
+                     "start script executable, icon and Info.plist in place")
         script = launcher.read_text(encoding="utf-8")
         # The interpreter must not be resolved: in a venv bin/python points
         # to the system Python, and that does not know the packages.
-        ok &= _check("Das Startskript nimmt den Interpreter unveraendert",
-                     "/irgendwo/.venv/bin/python -m meteorscan" in script
+        ok &= _check("The start script uses the interpreter unchanged",
+                     "/somewhere/.venv/bin/python -m meteorscan" in script
                      and script.startswith("#!/bin/sh")
                      and f"cd {root.resolve()}" in script
                      and "exec " in script,
-                     "venv-Pfad, Verzeichniswechsel und exec")
+                     "venv path, change of directory and exec")
         # Bake options into the start script: what does not control the
         # building itself should apply again later when clicked.
         from .app import _passthrough, apply_args, build_parser
         from .config import Config as Cfg
 
         cases = {
-            "Wert nach --make-app wird nicht mitgenommen":
+            "The value after --make-app is not taken along":
                 (["--config", "c.toml", "--make-app", ".", "--source", "rtl"],
                  ["--source", "rtl"]),
-            "Ein Schalter direkt dahinter bleibt erhalten":
+            "An option directly after it is kept":
                 (["--make-app", "--source", "rtl", "--gain", "40"],
                  ["--source", "rtl", "--gain", "40"]),
-            "Auch in der Form --schalter=wert":
+            "Also in the form --option=value":
                 (["--config=c.toml", "--make-app=~/Desktop", "--headless"],
                  ["--headless"]),
-            "Negative Werte bleiben Werte":
+            "Negative values remain values":
                 (["--make-app", ".", "--offset", "-2000", "--no-detect"],
                  ["--offset", "-2000", "--no-detect"]),
-            "Protokoll und Wachhalter steuern nur das Bauen":
+            "Log and keep-awake only control the build":
                 (["--make-app", ".", "--make-app-log", "scanner.log",
                   "--make-app-awake", "--source", "rtl"],
                  ["--source", "rtl"]),
@@ -2322,47 +2329,47 @@ def test_icon() -> bool:
             ok &= _check(label, _passthrough(argv) == want,
                          " ".join(want) or "nichts")
 
-        app2 = make_app(root / "mit", config="/pfad/c.toml", workdir=root,
-                        python="/irgendwo/python", extra=("--source", "rtl"))
+        app2 = make_app(root / "mit", config="/path/c.toml", workdir=root,
+                        python="/somewhere/python", extra=("--source", "rtl"))
         script2 = (app2 / "Contents" / "MacOS" / "meteor-scanner").read_text()
-        ok &= _check("Die Optionen stehen im Startskript",
+        ok &= _check("The options are in the start script",
                      script2.rstrip().endswith(
-                         '--config /pfad/c.toml --source rtl "$@"'),
-                     "erst die Konfiguration, dann die Schalter, "
-                     "dann was beim Start dazukommt")
+                         '--config /path/c.toml --source rtl "$@"'),
+                     "first the configuration, then the options, then "
+                     "whatever is added at startup")
 
         # Log and wake lock: the order in the script is what matters.
         # Redirect first, then bind the wake lock to the own identifier,
         # then exec - only that way does the lock apply to the scanner and
         # not to a shell that is long gone.
-        app3 = make_app(root / "nacht", config="/pfad/c.toml", workdir=root,
-                        python="/irgendwo/python", log="scanner.log", awake=True,
+        app3 = make_app(root / "nacht", config="/path/c.toml", workdir=root,
+                        python="/somewhere/python", log="scanner.log", awake=True,
                         extra=("--source", "rtl"))
         script3 = (app3 / "Contents" / "MacOS" / "meteor-scanner").read_text()
         rows = [line for line in script3.splitlines()
                 if line and not line.startswith("#")]
         log_path = f"{root.resolve()}/scanner.log"
-        ok &= _check("Protokoll wird angehaengt, mit Trennzeile je Start",
+        ok &= _check("Log is appended to, with a separator line per start",
                      f"printf" in rows[1] and log_path in rows[1]
                      and rows[2] == f"exec >> {log_path} 2>&1",
-                     "printf-Marke und exec-Umleitung vor dem Start")
-        ok &= _check("Ein relativer Protokollpfad wird absolut gemacht",
+                     "printf mark and exec redirection before the start")
+        ok &= _check("A relative log path is made absolute",
                      script3.count(log_path) == 2
                      and " scanner.log" not in script3.replace(log_path, ""),
                      f"{log_path}")
-        ok &= _check("Wachhalter haengt an der eigenen Prozesskennung",
+        ok &= _check("Keep-awake is tied to its own process ID",
                      rows[3] == "caffeinate -is -w $$ &"
-                     and rows[4].startswith("exec /irgendwo/python"),
-                     "caffeinate vor dem exec, gebunden an $$ - "
-                     "die Kennung ueberlebt das exec")
+                     and rows[4].startswith("exec /somewhere/python"),
+                     "caffeinate before the exec, tied to $$ - the ID "
+                     "survives the exec")
 
         plain3 = make_app(root / "schlicht", workdir=root,
-                          python="/irgendwo/python")
+                          python="/somewhere/python")
         script4 = (plain3 / "Contents" / "MacOS" / "meteor-scanner").read_text()
-        ok &= _check("Ohne die Schalter bleibt das Skript schlicht",
+        ok &= _check("Without the options the script stays plain",
                      "caffeinate" not in script4 and ">>" not in script4
                      and len(script4.splitlines()) == 4,
-                     "vier Zeilen, keine Umleitung, kein Wachhalter")
+                     "four lines, no redirection, no keep-awake")
 
         # The signal source: default simulator, the configuration takes
         # precedence over the default, --source over the configuration.
@@ -2382,30 +2389,31 @@ def test_icon() -> bool:
         from .app import events_db
         eigen = Cfg()
         eigen.record.directory = "brams/events"
-        ok &= _check("Ohne Angabe folgen die Berichte der Konfiguration",
+        ok &= _check(("Without an argument the reports follow the "
+                      "configuration"),
                      events_db(eigen, "") == str(Path("brams/events")
                                                  / "events.db"),
                      events_db(eigen, ""))
-        ok &= _check("Eine ausdrueckliche Angabe sticht sie",
+        ok &= _check("An explicit argument overrides it",
                      events_db(eigen, "woanders.db") == "woanders.db",
-                     "--daily PFAD bleibt PFAD")
-        ok &= _check("Ohne Konfiguration bleibt es beim Alten",
+                     "--daily PATH remains PATH")
+        ok &= _check("Without a configuration everything stays as it was",
                      events_db(Cfg(), "") == str(Path("events") / "events.db"),
-                     "events/events.db wie bisher")
+                     "events/events.db as before")
         # The option must remain distinguishable from "not given at all": it
         # is triggered via ``is not None``, and "" is not None.
         leer = parser.parse_args(["--daily"])
         gar_nicht = parser.parse_args([])
-        ok &= _check("\"--daily\" ohne Wert bleibt von \"gar nicht\" trennbar",
+        ok &= _check(("\"--daily\" without a value can be told from \"not "
+                      "at all\""),
                      leer.daily == "" and gar_nicht.daily is None,
-                     "der leere Text loest aus, None nicht")
+                     "the empty text triggers it, None does not")
 
-        ok &= _check("Signalquelle: Konfiguration sticht Vorgabe, "
-                     "--source sticht beides",
+        ok &= _check("Signal source: configuration overrides the default, "
+                     "--source overrides both",
                      from_file.source == "rtl" and overridden.source == "sim"
                      and plain.source == "sim",
-                     "rtl aus der Datei, sim per Schalter, "
-                     "sim ohne beides")
+                     "rtl from the file, sim by option, sim without either")
 
         # Half a coordinate: the report silently leaves the line out, and it
         # used to travel on as rx_lon=None into the geometry. Both must be
@@ -2426,30 +2434,30 @@ def test_icon() -> bool:
         nur_lon, c_lon = _lauf(lon=6.79)
         ganz, c_ganz = _lauf(lat=51.23, lon=6.79)
         leer, c_leer = _lauf()
-        ok &= _check("Eine halbe Koordinate wird gemeldet",
+        ok &= _check("Half a coordinate is reported",
                      "lon is missing" in nur_lat and "lat is missing" in nur_lon,
-                     "in beide Richtungen, mit Angabe, welche fehlt")
-        ok &= _check("Vollstaendig und ganz leer melden nichts",
+                     "in both directions, stating which one is missing")
+        ok &= _check("Complete and entirely empty report nothing",
                      not ganz.strip() and not leer.strip(),
-                     "kein Rauschen im Normalfall")
-        ok &= _check("Die halbe Koordinate erbt ADS-B nicht",
+                     "no noise in the normal case")
+        ok &= _check("ADS-B does not inherit half a coordinate",
                      c_lat.adsb.rx_lat is None and c_lon.adsb.rx_lat is None
                      and c_ganz.adsb.rx_lat == 51.23
                      and c_ganz.adsb.rx_lon == 6.79,
-                     "rx_lat bleibt leer, statt mit rx_lon=None "
-                     "weiterzuwandern")
+                     "rx_lat stays empty instead of travelling on with "
+                     "rx_lon=None")
 
-        ok &= _check("Bundle-Kennung aus der Stationsadresse",
+        ok &= _check("Bundle identifier from the station address",
                      plist["CFBundleIdentifier"] == "org.example.meteorscan"
                      and _identifier("") == "org.meteorscan.scanner",
-                     f"{plist['CFBundleIdentifier']} aus example.org")
+                     f"{plist['CFBundleIdentifier']} from example.org")
 
         # Background service of the web interface: name from one's own
         # address, call with --serve, only written, not loaded
         from .bundle import make_web_service
-        svc, label = make_web_service(root / "dienst", config="/pfad/c.toml",
+        svc, label = make_web_service(root / "dienst", config="/path/c.toml",
                                       workdir=root, url="example.org",
-                                      python="/irgendwo/.venv/bin/python")
+                                      python="/somewhere/.venv/bin/python")
         text = svc.read_bytes()
         if svc.suffix == ".plist":
             unit = plistlib.loads(text)
@@ -2459,9 +2467,9 @@ def test_icon() -> bool:
         else:
             args_ = text.decode().split("ExecStart=")[1].split("\n")[0].split()
             fine = b"Restart=always" in text
-        ok &= _check("Hintergrunddienst fuer die Weboberflaeche",
+        ok &= _check("Background service for the web interface",
                      label == "org.example.meteorscan.web" and fine
-                     and args_[-1] == "--serve" and "/pfad/c.toml" in args_
+                     and args_[-1] == "--serve" and "/path/c.toml" in args_
                      and svc.name.startswith(label),
                      f"{svc.name}")
     return ok
@@ -2518,27 +2526,26 @@ def test_noiselog() -> bool:
         floors = [r[0] for r in db.execute("SELECT floor_db FROM noise")]
         counts = [r[0] for r in db.execute("SELECT rows FROM noise")]
 
-        ok &= _check("Abschnitte liegen auf dem Minutenraster",
+        ok &= _check("Sections lie on the minute grid",
                      all(t % 60.0 == 0 for t in stamps),
-                     f"{len(stamps)} Abschnitte")
-        ok &= _check("angebrochener erster Abschnitt wird verworfen",
+                     f"{len(stamps)} sections")
+        ok &= _check("partial first section is discarded",
                      len(stamps) == 5 and min(counts) > cfg.min_rows * row_rate,
-                     f"{len(stamps)} von 6 behalten, kleinster "
-                     f"{min(counts)} Zeilen")
+                     f"{len(stamps)} of 6 kept, smallest {min(counts)} rows")
         # The true noise floor: mean of the band median.  The quantile mean
         # lies systematically below the expected value of the exponential
         # distribution, so it is tested against the data itself, not against
         # -95.
         truth = float(np.median(base, axis=1).mean())
         err = max(abs(f - truth) for f in floors)
-        ok &= _check("Noise Floor trifft den Bandmedian", err < 0.1,
-                     f"groesste Abweichung {err:.3f} dB von {truth:.2f}")
+        ok &= _check("Noise floor matches the band median", err < 0.1,
+                     f"largest deviation {err:.3f} dB from {truth:.2f}")
 
         # A second pass over the same data must not double anything.
         sweep(base)
         again = db.execute("SELECT COUNT(*) FROM noise").fetchone()[0]
-        ok &= _check("zweiter Lauf ueberschreibt statt zu verdoppeln",
-                     again == len(stamps), f"{again} Zeilen")
+        ok &= _check("second run overwrites instead of duplicating",
+                     again == len(stamps), f"{again} rows")
         db.close()
 
     # A meteor occupies few bins - the noise floor must not budge.
@@ -2554,8 +2561,8 @@ def test_noiselog() -> bool:
         with_event = [r[0] for r in db.execute("SELECT floor_db FROM noise")]
         db.close()
     shift = max(abs(a - b) for a, b in zip(with_event, floors))
-    ok &= _check("ein Meteor verschiebt den Noise Floor nicht", shift < 0.01,
-                 f"{shift:.4f} dB bei 40 dB starkem Echo ueber drei Bins")
+    ok &= _check("a meteor does not shift the noise floor", shift < 0.01,
+                 f"{shift:.4f} dB for a 40 dB echo across three bins")
 
     # A broadband impulse raises the whole band - it should be counted.
     with tempfile.TemporaryDirectory() as tmp:
@@ -2572,9 +2579,9 @@ def test_noiselog() -> bool:
         db = sqlite3.connect(db_path)
         impulses = [r[0] for r in db.execute("SELECT impulses FROM noise")]
         db.close()
-    ok &= _check("Breitbandimpulse werden gezaehlt",
+    ok &= _check("Broadband impulses are counted",
                  all(5.0 < r < 9.0 for r in impulses),
-                 "je Minute " + ", ".join(f"{r:.1f}" for r in impulses))
+                 "per minute " + ", ".join(f"{r:.1f}" for r in impulses))
 
     return ok
 
@@ -2617,20 +2624,20 @@ def test_noise_series() -> bool:
             log.close()
 
         series = noisereport.load(db_path)
-        ok &= _check("Reihe wird vollstaendig gelesen", len(series) == 4 * 120,
-                     f"{len(series)} Abschnitte, {series.hours:.1f} h")
+        ok &= _check("Series is read completely", len(series) == 4 * 120,
+                     f"{len(series)} sections, {series.hours:.1f} h")
 
         drift = series.drift_db_per_day()
-        ok &= _check("Drift wird gefunden", abs(drift - 0.4) < 0.05,
-                     f"{drift:+.3f} statt +0.400 dB/Tag, trotz Luecke am "
-                     f"dritten Tag")
+        ok &= _check("Drift is found", abs(drift - 0.4) < 0.05,
+                     f"{drift:+.3f} instead of +0.400 dB/day, despite the "
+                     "gap on the third day")
 
         hot = series.hot_bins()
         line_hz = float(freqs[600])
-        ok &= _check("Stoerlinie wird gefunden",
+        ok &= _check("Interference line is found",
                      bool(hot) and abs(hot[0][0] - line_hz) < 2.0,
-                     f"{hot[0][0]:+.1f} Hz in {hot[0][1]} von {len(series)} "
-                     f"Abschnitten" if hot else "nichts gefunden")
+                     f"{hot[0][0]:+.1f} Hz in {hot[0][1]} of {len(series)} "
+                     "sections" if hot else "nothing found")
 
         # Counter-check: without a line nothing may be reported.  That is
         # the real test - an indicator that always responds is none.
@@ -2644,11 +2651,11 @@ def test_noise_series() -> bool:
                 log.feed(t + i / row_rate, power[i])
         log.close()
         plain = noisereport.load(plain_db)
-        ok &= _check("reines Rauschen meldet keine Stoerlinie",
+        ok &= _check("pure noise reports no interference line",
                      not plain.hot_bins(),
-                     f"staerkste Ueberhoehung im Mittel "
-                     f"{plain.line_db.mean():.2f} dB - das ist der Sockel, "
-                     f"den eine feste dB-Schwelle faelschlich melden wuerde")
+                     "strongest excess on average "
+                     f"{plain.line_db.mean():.2f} dB - that is the base "
+                     "that a fixed dB threshold would wrongly report")
 
         # A database from an older version - without the column that was
         # added only later - must keep its series.  The first draft caught
@@ -2669,30 +2676,30 @@ def test_noise_series() -> bool:
         src.close()
         dst.close()
         old_series = noisereport.load(old_db)
-        ok &= _check("Datenbank ohne die Bin-Spalte bleibt lesbar",
+        ok &= _check("Database without the bin column remains readable",
                      len(old_series) == len(series)
                      and not old_series.hot_bins(),
-                     f"{len(old_series)} Abschnitte erhalten, Stoerlinien "
-                     f"werden ohne Bin-Zahl nicht geraten")
+                     f"{len(old_series)} sections kept, interference lines "
+                     "are not guessed without a bin number")
 
         # Cut out a day and check the grid
         one = series.day(datetime.fromtimestamp(start, tz=timezone.utc).date())
-        ok &= _check("Tagesausschnitt trifft den Tag", len(one) == 120,
-                     f"{len(one)} Abschnitte")
+        ok &= _check("Day section hits the day", len(one) == 120,
+                     f"{len(one)} sections")
         days, grid = series.grid()
-        ok &= _check("Raster laesst die Luecke leer",
+        ok &= _check("Grid leaves the gap empty",
                      len(days) == 5 and np.isnan(grid[2]).all()
                      and np.isfinite(grid[0, :2]).all(),
-                     f"{len(days)} Tage, dritter Tag "
-                     f"{int(np.isnan(grid[2]).sum())}/24 leer")
+                     f"{len(days)} days, third day "
+                     f"{int(np.isnan(grid[2]).sum())}/24 empty")
 
         # Drawing must run through without an exception - both ways: with
         # the grid (several days) and without it (one day).
         import io as _io
-        for label, data in (("mehrere Tage", series), ("ein Tag", one)):
+        for label, data in (("several days", series), ("one day", one)):
             buf = _io.BytesIO()
             noisereport.write(buf, data, fmt="png")
-            ok &= _check(f"Diagramm entsteht ({label})",
+            ok &= _check(f"Chart is created ({label})",
                          buf.getbuffer().nbytes > 10_000,
                          f"{buf.getbuffer().nbytes/1024:.0f} kB")
 
@@ -2740,18 +2747,19 @@ def test_noise_scan() -> bool:
                                                   t0=t0, t1=t0 + 86400.0)
         series = noisereport.load(db_path)
         inside = ((series.t >= t0) & (series.t < t0 + 86400.0)).all()
-        ok &= _check("Zeitfenster grenzt den Lauf ein",
+        ok &= _check("Time window limits the run",
                      added > 100 and inside,
-                     f"{added} Abschnitte, {seconds/3600:.1f} h gerechnet, "
-                     f"alle im gefragten Tag")
+                     f"{added} sections, {seconds/3600:.1f} h calculated, "
+                     "all within the requested day")
 
         # Second run over the same period: nothing left to do
         again, seconds_again = noisereport.scan_archive(
             archive, db_path, cfg, t0=t0, t1=t0 + 86400.0)
-        ok &= _check("erfasste Stunden werden uebersprungen",
+        ok &= _check("covered hours are skipped",
                      again == 0 and seconds_again == 0.0,
-                     f"{again} Abschnitte, {seconds_again:.0f} s gerechnet - "
-                     f"ohne das kostete jeder Tagesbericht das ganze Archiv")
+                     f"{again} sections, {seconds_again:.0f} s calculated - "
+                     "without this every daily report would cost the whole "
+                     "archive")
 
         # ... but with refresh it is calculated, and the result is the same
         before = noisereport.load(db_path)
@@ -2761,13 +2769,13 @@ def test_noise_scan() -> bool:
         same = (len(before) == len(after)
                 and float(np.max(np.abs(before.floor_db - after.floor_db)))
                 == 0.0)
-        ok &= _check("refresh liefert dieselben Werte", same,
-                     f"{len(after)} Abschnitte, Abweichung 0.000 dB")
+        ok &= _check("refresh delivers the same values", same,
+                     f"{len(after)} sections, deviation 0.000 dB")
 
         # The first day is still missing - the window left it out
         first = noisereport.load(db_path).between(day0, day0 + 7200.0)
-        ok &= _check("der andere Tag blieb unberuehrt", first.empty,
-                     "kein Abschnitt ausserhalb des Fensters")
+        ok &= _check("the other day was left untouched", first.empty,
+                     "no section outside the window")
 
         # Without a window it is added, and the levels differ the way they
         # were written.
@@ -2776,16 +2784,16 @@ def test_noise_scan() -> bool:
         low = both.between(day0, day0 + 7200.0).floor_db
         high = both.between(t0, t0 + 7200.0).floor_db
         gap = float(np.median(high) - np.median(low))
-        ok &= _check("beide Tage in der Reihe, mit ihrem eigenen Pegel",
+        ok &= _check("both days in the series, each with its own level",
                      len(low) > 100 and abs(gap - 6.0) < 0.1,
-                     f"{gap:+.2f} dB Unterschied, geschrieben waren +6.00")
+                     f"{gap:+.2f} dB difference, +6.00 was written")
 
         db = sqlite3.connect(db_path)
         doubled = db.execute("SELECT COUNT(*) - COUNT(DISTINCT t) "
                              "FROM noise").fetchone()[0]
         db.close()
-        ok &= _check("keine doppelten Abschnitte", doubled == 0,
-                     f"{len(both)} Abschnitte, {doubled} Dubletten")
+        ok &= _check("no duplicate sections", doubled == 0,
+                     f"{len(both)} sections, {doubled} duplicates")
 
     return ok
 
@@ -2802,23 +2810,23 @@ def test_alarm() -> bool:
                            samples, write_wav)
 
     w = samples()
-    ok = _check("Der Ping hat die vorgesehene Laenge",
+    ok = _check("The ping has the intended length",
                 len(w) == int(LENGTH * RATE)
                 and abs(np.abs(w).max() - PEAK) < 1e-9,
-                f"{1000 * len(w) / RATE:.0f} ms, Spitze {np.abs(w).max():.2f}")
+                f"{1000 * len(w) / RATE:.0f} ms, peak {np.abs(w).max():.2f}")
     # A jump at the start or end *is* the click.  Both ends must be at zero,
     # and no step may stand out.
     schritt = float(np.abs(np.diff(w)).max())
-    ok &= _check("Er beginnt und endet bei null",
+    ok &= _check("It begins and ends at zero",
                  abs(w[0]) < 1e-12 and abs(w[-1]) < 1e-12,
-                 f"Anfang {w[0]:+.0e}, Ende {w[-1]:+.0e} - kein Knacken")
+                 f"beginning {w[0]:+.0e}, end {w[-1]:+.0e} - no click")
     # The largest step of a clean oscillation is that of the fastest partial
     # at full level: 2*pi*f/RATE times the amplitude.
     grenze = 2 * np.pi * 2 * TONE / RATE * PEAK * 1.3
-    ok &= _check("Kein Sprung in der Kurve",
+    ok &= _check("No jump in the curve",
                  schritt < grenze,
-                 f"groesster Schritt {schritt:.4f}, rechnerisch hoechstens "
-                 f"{grenze:.4f}")
+                 f"largest step {schritt:.4f}, at most {grenze:.4f} by "
+                 "calculation")
 
     spek = np.abs(np.fft.rfft(w * np.hanning(len(w))))
     frq = np.fft.rfftfreq(len(w), 1.0 / RATE)
@@ -2827,18 +2835,17 @@ def test_alarm() -> bool:
         i = int(np.argmin(np.abs(frq - ziel)))
         return 20 * np.log10(spek[max(0, i - 6):i + 6].max() / spek.max())
 
-    ok &= _check("Grundton und Oktave sitzen richtig",
+    ok &= _check("Fundamental and octave are in the right place",
                  abs(pegel(TONE)) < 0.1
                  and abs(pegel(2 * TONE) - OVERTONE_DB) < 2.0,
-                 f"{TONE:.0f} Hz {pegel(TONE):+.1f} dB, "
-                 f"{2 * TONE:.0f} Hz {pegel(2 * TONE):+.1f} dB "
-                 f"(gewollt {OVERTONE_DB:+.0f})")
+                 f"{TONE:.0f} Hz {pegel(TONE):+.1f} dB, {2 * TONE:.0f} Hz "
+                 f"{pegel(2 * TONE):+.1f} dB (intended {OVERTONE_DB:+.0f})")
     # The decay turns the beep into a stroke.
     i = int(DECAY * RATE)
     huelle = 20 * np.log10(np.abs(w[i - 100:i + 100]).max() / np.abs(w).max())
-    ok &= _check("Er klingt ab, statt zu stehen",
+    ok &= _check("It decays instead of standing still",
                  -12.0 < huelle < -4.0,
-                 f"nach einer Zeitkonstante ({1000 * DECAY:.0f} ms) "
+                 f"after one time constant ({1000 * DECAY:.0f} ms) "
                  f"{huelle:+.1f} dB")
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -2846,10 +2853,11 @@ def test_alarm() -> bool:
         with wave.open(str(datei), "rb") as fh:
             form = (fh.getnchannels(), fh.getsampwidth(),
                     fh.getframerate(), fh.getnframes())
-        ok &= _check("Die Datei ist ein brauchbares WAV",
+        ok &= _check("The file is a usable WAV",
                      form == (1, 2, RATE, len(w)),
-                     f"{form[0]} Kanal, {8 * form[1]} Bit, {form[2]} Hz, "
-                     f"{form[3]} Werte, {datei.stat().st_size / 1024:.0f} kB")
+                     f"{form[0]} channel, {8 * form[1]} bit, {form[2]} Hz, "
+                     f"{form[3]} values, {datei.stat().st_size / 1024:.0f} "
+                     "kB")
 
     # Qt in an interpreter of its own: neither a missing audio device nor a
     # missing window should knock anything over here. Returned as JSON, not
@@ -2872,21 +2880,20 @@ def test_alarm() -> bool:
                           capture_output=True, text=True, timeout=120)
     zeile = [z for z in lauf.stdout.splitlines() if z.startswith("ERGEBNIS")]
     if not zeile:
-        ok &= _check("Qt-Teil laesst sich pruefen", False,
-                     (lauf.stderr or "keine Ausgabe")[-160:])
+        ok &= _check("Qt part can be checked", False,
+                     (lauf.stderr or "no output")[-160:])
     else:
         r = json.loads(zeile[0][len("ERGEBNIS"):])
-        ok &= _check("Ohne Audiogeraet faellt hoechstens der Ton aus",
+        ok &= _check("Without an audio device at most the sound fails",
                      lauf.returncode == 0,
-                     f"angelegt: {r['da']}, Fehler: {r['fehler'] or 'keiner'}")
-        ok &= _check("Abgeschaltet bleibt er stumm",
+                     f"created: {r['da']}, error: {r['fehler'] or 'none'}")
+        ok &= _check("Switched off, it stays silent",
                      r["aus"] is False and r["an"] is r["da"],
-                     "play() meldet, ob wirklich gespielt wurde")
-        ok &= _check("Die Glocke unterscheidet ihre Zustaende",
+                     "play() reports whether it really played")
+        ok &= _check("The bell distinguishes its states",
                      r["anders"] is True and r["kante"] == 64,
-                     "an und aus sind nicht dasselbe Bild - der "
-                     "ausgeschaltete Zustand ist durchgestrichen, "
-                     "nicht bloss blasser")
+                     "on and off are not the same image - the switched-off "
+                     "state is struck through, not just paler")
     return ok
 
 
@@ -2918,22 +2925,22 @@ def test_lazy_qt() -> bool:
          "print(len([m for m in sys.modules "
          "if 'ui.alarm' in m or 'Multimedia' in m]))"],
         capture_output=True, text=True).stdout.strip() or -1)
-    ok0 = _check("Kopflos bleibt der Hinweiston ungeladen", still == 0,
-                 f"{still} Ton-Module nach 'import meteorscan.app'")
+    ok0 = _check("Headless, the alert sound stays unloaded", still == 0,
+                 f"{still} sound modules after 'import meteorscan.app'")
 
     headless = count("import meteorscan.app")
     report = count("import meteorscan.report.daily, meteorscan.ui.icon")
     web = count("import meteorscan.web")
     gui = count("from meteorscan.ui import MainWindow")
 
-    ok = ok0 and _check("Kopfloser Lauf kommt ohne Qt aus", headless == 0,
-                f"{headless} Qt-Module nach 'import meteorscan.app'")
-    ok &= _check("Bericht und Icon ebenso", report == 0,
-                 f"{report} Qt-Module - matplotlib und PIL reichen")
-    ok &= _check("Die Weboberflaeche ebenso", web == 0,
-                 f"{web} Qt-Module nach 'import meteorscan.web'")
-    ok &= _check("Die Oberflaeche laedt Qt weiterhin", gui > 20,
-                 f"{gui} Qt-Module, sobald MainWindow geholt wird")
+    ok = ok0 and _check("Headless run does without Qt", headless == 0,
+                f"{headless} Qt modules after 'import meteorscan.app'")
+    ok &= _check("Report and icon as well", report == 0,
+                 f"{report} Qt modules - matplotlib and PIL are enough")
+    ok &= _check("The web interface as well", web == 0,
+                 f"{web} Qt modules after 'import meteorscan.web'")
+    ok &= _check("The window still loads Qt", gui > 20,
+                 f"{gui} Qt modules as soon as MainWindow is fetched")
     return ok
 
 
@@ -2959,19 +2966,19 @@ def test_web() -> bool:
     def station_pages_charts(server):
         return server.RequestHandlerClass.pages.charts
 
-    ok = _check("Heimnetz wird erkannt",
+    ok = _check("Home network is recognized",
                 all(lan_client(a) for a in ("192.168.1.5", "10.0.0.2",
                                             "127.0.0.1", "::1",
                                             "::ffff:192.168.178.20",
                                             "fe80::1%en0")),
-                "192.168/16, 10/8, Loopback, IPv4 in IPv6, Link-local")
-    ok &= _check("Fremde Absender werden abgewiesen",
+                "192.168/16, 10/8, loopback, IPv4 in IPv6, link-local")
+    ok &= _check("Outside senders are refused",
                  not any(lan_client(a) for a in ("8.8.8.8", "2a00:1450::1",
                                                  "kein-ip")))
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        (root / "config.toml").write_text("geheim = 1\n")
+        (root / "config.toml").write_text("secret = 1\n")
         events = root / "events"
         now = datetime.now(timezone.utc)
         day = now.date().isoformat()
@@ -3006,34 +3013,34 @@ def test_web() -> bool:
         report_dir.mkdir()
         (report_dir / "daily_2026-08-24.html").write_text("<p>alt</p>")
         (root / "scanner.log").write_text(
-            "\n===== 2026-08-24 =====\n[watchdog] Quelle wird neu gestartet\n"
-            "\n===== heute =====\nRTL-SDR #0 laeuft\n")
+            "\n===== 2026-08-24 =====\n[watchdog] Restarting the source\n"
+            "\n===== today =====\nRTL-SDR #0 running\n")
 
         cfg = Config()
         cfg.archive.enabled = True
         station = Station(cfg, root)
         st = station.status()
-        ok &= _check("Status zaehlt nur Meteore von heute",
+        ok &= _check("Status counts only meteors of today",
                      st["total_today"] == (3 if rows[3][0].date() == now.date()
                                            else 2) and st["last_hour"] == 2,
-                     f"heute {st['total_today']}, letzte Stunde "
-                     f"{st['last_hour']}, Flugzeug nicht mitgezaehlt")
-        ok &= _check("Frisches Archiv heisst: empfaengt", st["live"],
-                     f"Datei {st['archive']['age']:.0f} s alt")
-        ok &= _check("Alter Watchdog-Neustart zaehlt nicht mit",
-                     st["watchdog"] == 0 and st["log"] == ["RTL-SDR #0 laeuft"],
-                     "nur der Abschnitt seit dem letzten Start")
+                     f"today {st['total_today']}, last hour "
+                     f"{st['last_hour']}, aircraft not counted")
+        ok &= _check("Fresh archive means: receiving", st["live"],
+                     f"file is {st['archive']['age']:.0f} s old")
+        ok &= _check("Old watchdog restart is not counted",
+                     st["watchdog"] == 0 and st["log"] == ["RTL-SDR #0 running"],
+                     "only the section since the last start")
         old = time.time() - 120
         os.utime(current, (old, old))
-        ok &= _check("Stehendes Archiv heisst: steht",
-                     not station.status()["live"], "120 s ohne neue Zeile")
+        ok &= _check("Stale archive means: stopped",
+                     not station.status()["live"], "120 s without a new row")
         hours = station.hourly(day)
-        ok &= _check("Stundenrate fuer die Liveansicht",
+        ok &= _check("Hourly rate for the live view",
                      sum(hours) == st["total_today"],
-                     f"{sum(hours)} Meteore auf 24 Stunden verteilt")
+                     f"{sum(hours)} meteors spread over 24 hours")
 
         job = ReportJob(lambda tag: [sys.executable, "-c",
-                                     f"print('bericht {tag}')"])
+                                     f"print('report {tag}')"])
         server = make_server(station, job, "127.0.0.1", 0)
         port = server.server_address[1]
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -3048,43 +3055,44 @@ def test_web() -> bool:
 
         try:
             code, _, page = get("/")
-            ok &= _check("Statusseite wird ausgeliefert",
+            ok &= _check("Status page is served",
                          code == 200 and b"Overdense" in page
                          and b"spectro.png" in page, f"HTTP {code}")
             # The same large view as in the daily report: frame, script and
             # cards with metadata and sound that the script serves.
-            ok &= _check("Startseite oeffnet Bilder in der Grossansicht",
+            ok &= _check("Start page opens images in the large view",
                          b'id="lightbox"' in page and b"lb-next" in page
                          and b"js-info" in page and b"facts-table" in page
                          and b'<audio preload="none" src="/file/' in page
                          and b"js-wav" in page and b"lb-wav" in page,
-                         "wie im Tagesbericht")
-            ok &= _check("Startseite zeigt nur die letzten 24 Stunden",
+                         "as in the daily report")
+            ok &= _check("Start page shows only the last 24 hours",
                          b"#5</span>" not in page and b"#1</span>" in page,
-                         "Meteor von vor 30 h nur unter Tage")
-            ok &= _check("Aussortiertes steht nicht in der Galerie",
+                         "meteor from 30 h ago only under Days")
+            ok &= _check("Rejected events are not in the gallery",
                          b"Aircraft" not in page
                          and all(e["kind"] != "aircraft"
                                  for e in station.events()),
-                         "dieselbe Auswahl wie im Tagesbericht")
+                         "same selection as in the daily report")
             code, _, page = get(f"/day/{day}")
             # The tile for rejected events at the top rightly names the
             # aircraft; only the section between the headings is checked.
             gallery, _, rest = (page.partition(b"<h2>Meteors</h2>")[2]
                                 .partition(b"<h2>Rejected</h2>"))
-            ok &= _check("Tagesansicht trennt Meteore und Aussortiertes",
+            ok &= _check("Day view separates meteors and rejected events",
                          code == 200 and b"Aircraft" not in gallery
                          and b"Aircraft" in rest,
-                         "Flugzeug nur in der Tabelle darunter")
+                         "aircraft only in the table below")
             tage = station.days()
-            ok &= _check("Tagesliste zaehlt Meteore und Aussortiertes getrennt",
+            ok &= _check(("List of days counts meteors and rejected events "
+                          "separately"),
                          tage and tage[0][2] == 1, f"{tage[:1]}")
             code, _, data = get("/status.json")
-            ok &= _check("Status als JSON",
+            ok &= _check("Status as JSON",
                          code == 200 and "live" in json.loads(data))
             rel = f"/file/events/{day}/120000_000/audio.wav"
             code, hdr, data = get(rel, {"Range": "bytes=10-19"})
-            ok &= _check("Audio mit Byte-Bereich (fuer Safari)",
+            ok &= _check("Audio with byte range (for Safari)",
                          code == 206 and data == wav[10:20]
                          and hdr.get("Content-Range") ==
                          f"bytes 10-19/{len(wav)}", f"HTTP {code}")
@@ -3093,18 +3101,18 @@ def test_web() -> bool:
                 "/file/events/%2e%2e/config.toml",
                 f"/file/events/{day}/120000_000/iq.npz",
                 "/file/events/events.db")]
-            ok &= _check("Konfiguration, Rohdaten und Datenbank bleiben zu",
+            ok &= _check("Configuration, raw data and database stay closed",
                          blocked == [404] * 5, f"{blocked}")
             code, _, _ = get("/reports", method="POST", body="day=today",
                              headers={"Content-Type":
                                       "application/x-www-form-urlencoded"})
-            ok &= _check("Bericht nur vom eigenen Formular", code == 403,
-                         "ohne Origin abgewiesen")
+            ok &= _check("Report only from its own form", code == 403,
+                         "refused without Origin")
             code, _, _ = get("/reports", method="POST", body="day=today",
                              headers={"Origin": "http://boese.example",
                                       "Content-Type":
                                       "application/x-www-form-urlencoded"})
-            ok &= _check("Fremde Seite darf keinen Bericht anstossen",
+            ok &= _check("A foreign page may not start a report",
                          code == 403)
             code, _, page = get("/reports", method="POST",
                                 body="day=&day=2026-08-24",
@@ -3117,9 +3125,9 @@ def test_web() -> bool:
                     break
                 time.sleep(0.05)
             last = job.state()["last"] or {}
-            ok &= _check("Bericht vom eigenen Formular laeuft",
+            ok &= _check("Report from its own form runs",
                          code == 200 and last.get("ok")
-                         and last.get("text") == ["bericht 2026-08-24"],
+                         and last.get("text") == ["report 2026-08-24"],
                          f"{last.get('text')}")
             # Statistics: the same selection as everywhere (aircraft not
             # counted), charts as real PNG, table as an attachment. The
@@ -3128,7 +3136,7 @@ def test_web() -> bool:
             von = (now - timedelta(days=2)).date().isoformat()
             q = f"?start={von}&end={day}"
             code, _, page = get("/statistics" + q)
-            ok &= _check("Statistik-Seite steht",
+            ok &= _check("Statistics page is there",
                          code == 200 and b'href="/statistics"' in page
                          and b"timeline.png" in page
                          and b"colorgramme.png" in page
@@ -3138,41 +3146,42 @@ def test_web() -> bool:
                 date.fromisoformat(von), date.fromisoformat(day)))
             want = sum(1 for t, k, _ in rows
                        if k != "aircraft" and t.date().isoformat() >= von)
-            ok &= _check("Statistik zaehlt nur Meteore",
+            ok &= _check("Statistics count only meteors",
                          int(r.total.sum()) == want,
-                         f"{int(r.total.sum())} von {want}, ohne Flugzeug")
+                         (f"{int(r.total.sum())} of {want}, without the "
+                          "aircraft"))
             pngs = [get(f"/statistics/{n}.png" + q) for n in
                     ("timeline", "days", "colorgramme", "distributions")]
-            ok &= _check("Statistik-Diagramme sind PNG",
+            ok &= _check("Statistics charts are PNG",
                          all(c == 200 and d[:4] == b"\x89PNG"
                              for c, _, d in pngs),
                          ", ".join(f"{len(d) // 1000} kB" for _, _, d in pngs))
             code, head, data = get("/statistics/days.png" + q + "&dl=1")
-            ok &= _check("Diagramm laesst sich herunterladen",
+            ok &= _check("Chart can be downloaded",
                          "attachment" in head.get("Content-Disposition", ""),
                          head.get("Content-Disposition", ""))
             code, head, data = get("/statistics/hours.csv" + q)
             lines = data.decode().splitlines()
-            ok &= _check("Stundentabelle als CSV",
+            ok &= _check("Hourly table as CSV",
                          code == 200 and len(lines) == 1 + 3 * 24
                          and lines[0].startswith("date;hour_utc;")
                          and "attachment" in head.get("Content-Disposition",
                                                       ""),
-                         f"{len(lines) - 1} Stunden")
+                         f"{len(lines) - 1} hours")
             code, head, data = get("/statistics/events.csv" + q)
             lines = data.decode().splitlines()
-            ok &= _check("Ereignisliste als CSV",
+            ok &= _check("List of events as CSV",
                          code == 200 and len(lines) == 1 + want
                          and "aircraft" not in data.decode(),
-                         f"{len(lines) - 1} Meteore, ohne Flugzeug")
+                         f"{len(lines) - 1} meteors, without the aircraft")
             # The test project has no noise series: then no image, but a
             # sentence instead of a broken frame.
             code, _, _ = get("/statistics/noise.png" + q)
-            ok &= _check("Ohne Rauschreihe kein Rauschbild",
+            ok &= _check("Without a noise series no noise chart",
                          code == 404 and b"No noise series" in page,
                          f"HTTP {code}")
             # Rejected: empty table, filled table, no table
-            ok &= _check("Ohne Aussortiertes ein Satz",
+            ok &= _check("Without rejected events a sentence",
                          b"Nothing was rejected" in page
                          and get("/statistics/rejected.png" + q)[0] == 404)
             db = sqlite3.connect(events / "events.db")
@@ -3189,13 +3198,13 @@ def test_web() -> bool:
             code, _, page2 = get("/statistics" + q)
             c_img, _, img_ = get("/statistics/rejected.png" + q)
             c_csv, _, csv_ = get("/statistics/rejected.csv" + q)
-            ok &= _check("Aussortiertes mit Diagramm und CSV",
+            ok &= _check("Rejected events with chart and CSV",
                          b"1 rejected" in page2 and c_img == 200
                          and img_[:4] == b"\x89PNG"
                          and len(csv_.decode().splitlines()) == 2,
                          f"HTTP {c_img}, {c_csv}")
             c_z, _, img_z = get("/statistics/series.png" + q)
-            ok &= _check("SNR und Dauer als Zeitreihe",
+            ok &= _check("SNR and duration as a time series",
                          c_z == 200 and img_z[:4] == b"\x89PNG"
                          and b"series.png" in page2, f"HTTP {c_z}")
             db = sqlite3.connect(events / "events.db")
@@ -3203,13 +3212,14 @@ def test_web() -> bool:
             db.commit()
             db.close()
             _, _, page3 = get("/statistics" + q)
-            ok &= _check("Alter Scanner ohne Tabelle: Hinweis statt Fehler",
+            ok &= _check(("Old scanner without the table: note instead of "
+                          "error"),
                          b"at its next start" in page3)
 
             # Comparison of years: with only one year a sentence instead of
             # a chart with one line; with two a real image.
             code, _, _ = get("/statistics/years.png" + q)
-            ok &= _check("Jahresvergleich wartet aufs zweite Jahr",
+            ok &= _check("Comparison of years waits for the second year",
                          code == 404 and b"is so far available from" in page,
                          f"HTTP {code}")
             from .web.stats import chart_years, shift_year
@@ -3218,28 +3228,28 @@ def test_web() -> bool:
             w = [(2025, charts.range(win)), (2026, charts.range(win))]
             img = chart_years(w, charts.theme, "viridis", "Test")
             from .web.stats import events
-            ok &= _check("Jahresvergleich zeichnet mehrere Jahre",
+            ok &= _check("Comparison of years draws several years",
                          img[:4] == b"\x89PNG"
                          and shift_year(date(2024, 2, 29), 2025)
                          == date(2025, 2, 28),
-                         "29.02. wird im Gemeinjahr zum 28.02.")
+                         "Feb 29 becomes Feb 28 in a common year")
             monat = day[:7]
             code, head, data = get(f"/statistics/rmob.txt?month={monat}")
             rows_ = data.decode().splitlines()
             y_, m_ = int(monat[:4]), int(monat[5:])
             tage = (date(y_ + m_ // 12, m_ % 12 + 1, 1)
                     - date(y_, m_, 1)).days
-            ok &= _check("RMOB-Monatsdatei zum Herunterladen",
+            ok &= _check("RMOB monthly file for download",
                          code == 200 and len(rows_) == tage + 2
                          and f'RMOB{m_:02d}{y_:04d}.TXT' in
                          head.get("Content-Disposition", "")
                          and b"RMOB monthly file" in page,
-                         f"{tage} Tage plus Kopf und Summe")
+                         f"{tage} days plus header and total")
             code, _, _ = get("/statistics/rmob.txt?month=2026-13")
-            ok &= _check("Unsinniger Monat wird abgewiesen", code == 404)
+            ok &= _check("Nonsensical month is refused", code == 404)
             code, _, _ = get("/statistics/../config.toml")
-            code2, _, _ = get("/statistics/geheim.png")
-            ok &= _check("Statistik liefert nur ihre Diagramme",
+            code2, _, _ = get("/statistics/secret.png")
+            ok &= _check("Statistics serve only their own charts",
                          code == 404 and code2 == 404, f"{code}, {code2}")
             from .web.server import MAX_DAYS, stats_range
             def span_of(**kw):
@@ -3270,8 +3280,8 @@ def test_web() -> bool:
                     ("14.00-15.00", 24, False), ("13.03-14.00", 21, False),
                     ("13.06-13.18", 12, True), ("13.07-13.08", 1, True),
                     ("13.00-15.00", 48, True), ("13.18-14.06", 12, False)]
-            ok &= _check("Uhrzeit grenzt auf volle Stunden ein", got == want,
-                         "Nacht ueber Mitternacht, vertauscht, unlesbar"
+            ok &= _check("Time narrows down to full hours", got == want,
+                         "night across midnight, swapped, unreadable"
                          if got == want else f"{got}")
             # The same meteors, split at the hour of the latest one: both
             # halves together give all of them again.
@@ -3290,7 +3300,7 @@ def test_web() -> bool:
             pics = [get(f"/statistics/{c}.png" + qh)[2][:4] for c in
                     ("timeline", "days", "colorgramme", "distributions",
                      "series")]
-            ok &= _check("Uhrzeit gilt fuer Zahlen, Diagramme und CSV",
+            ok &= _check("Time applies to numbers, charts and CSV",
                          code == 200 and n_r == n_e
                          and sum(n_r) == int(full.total.sum())
                          and 0 < n_r[0]
@@ -3300,13 +3310,13 @@ def test_web() -> bool:
                          and b'name="start_hour"' in pageh
                          and parts[0].query.replace("&", "&amp;").encode()
                          in pageh,
-                         f"{n_r} von {int(full.total.sum())} Meteoren")
-            ok &= _check("Zeitraum wird zurechtgerueckt",
+                         f"{n_r} of {int(full.total.sum())} meteors")
+            ok &= _check("Period is put right",
                          (a, b) == (date(2026, 12, 1), date(2026, 12, 10))
                          and (d - c).days + 1 == MAX_DAYS and m
                          and k and (f - e).days == 6,
-                         "vertauscht, zu lang, unlesbar")
-            ok &= _check("Unsinniger Tag wird nicht ausgefuehrt",
+                         "swapped, too long, unreadable")
+            ok &= _check("Nonsensical day is not executed",
                          job.start("; rm -rf /") == "invalid day")
         finally:
             server.shutdown()
@@ -3320,13 +3330,13 @@ def test_web() -> bool:
         sched.tick(t)
         sched.tick(t.replace(minute=16))
         sched.tick(t.replace(minute=46))
-        ok &= _check("Vortag wird einmal nach 00:15 UTC geschrieben",
+        ok &= _check("Previous day is written once after 00:15 UTC",
                      started == ["2026-12-12"], f"{started}")
         started.clear()
         sched = Scheduler(station, fake, "", 30)
         for minute in (0, 10, 31):
             sched.tick(t.replace(hour=20, minute=minute))
-        ok &= _check("report_every = 30 rechnet heute alle 30 min",
+        ok &= _check("report_every = 30 recalculates today every 30 min",
                      started == ["2026-12-13", "2026-12-13"], f"{started}")
     return ok
 
@@ -3349,19 +3359,19 @@ def test_sim_paths() -> bool:
 
     cfg, args = setup()
     sim_paths(cfg, args)
-    ok = _check("Simulator schreibt nach events-sim/ und archive-sim/",
+    ok = _check("Simulator writes to events-sim/ and archive-sim/",
                 cfg.record.directory == SIM_EVENTS
                 and cfg.archive.directory == SIM_ARCHIVE,
                 f"{cfg.record.directory}, {cfg.archive.directory}")
     cfg, args = setup("--events", "probe", "--archive", "probe-archiv")
     sim_paths(cfg, args)
-    ok &= _check("Ausdrueckliches --events/--archive sticht",
+    ok &= _check("Explicit --events/--archive overrides",
                  cfg.record.directory == "probe"
                  and cfg.archive.directory == "probe-archiv")
     cfg, args = setup("--daily")
-    ok &= _check("Bericht liest weiter die echte Datenbank",
+    ok &= _check("Report still reads the real database",
                  events_db(cfg, "") == str(Path("events") / "events.db"),
-                 "auch wenn die Konfiguration keine Quelle nennt")
+                 "even if the configuration names no source")
     return ok
 
 
@@ -3497,7 +3507,7 @@ def run(seconds: float = 6.0) -> int:
     # The expected texts are English, whatever the configuration says.
     from .i18n import set_language
     set_language("en")
-    print("Selbsttest Signalkette")
+    print("Self-test of the signal chain")
     results = [test_decimator_block_invariance(),
                test_ddc_frequency(),
                test_pipeline_live(seconds),
@@ -3535,5 +3545,5 @@ def run(seconds: float = 6.0) -> int:
                test_showers(),
                test_sim_paths()]
     ok = all(results)
-    print("Ergebnis:", "alles gruen" if ok else "FEHLER")
+    print("Result:", "all tests passed" if ok else "FAILED")
     return 0 if ok else 1

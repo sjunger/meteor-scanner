@@ -1,5 +1,5 @@
 <section class="cover">
-<img class="logo" src="../../assets/logo-light.png" alt="meteorscan">
+<img class="logo" src="../../assets/logo-light.png" alt="Meteor-Scanner">
 <h1>Handbuch</h1>
 <p class="sub">Meteore hören mit einem RTL-SDR-Empfänger: einrichten, beobachten, auswerten</p>
 <img class="hero" src="img/window-de.jpg" alt="">
@@ -8,9 +8,9 @@
 
 <nav id="toc"><h2 class="plain">Inhalt</h2>{{toc}}</nav>
 
-<h1 id="intro">Was meteorscan macht</h1>
+<h1 id="intro">Was Meteor-Scanner macht</h1>
 <p>Ein Meteor hinterlässt in rund 100&nbsp;km Höhe eine Spur aus ionisierter Luft. Für Sekundenbruchteile, manchmal viele Sekunden lang, wirft diese Spur Funkwellen zurück. Wird sie von einem Sender weit hinter dem Horizont angestrahlt, ist er an Ihrer Station kurz zu hören: ein <b>Ping</b>. Das funktioniert bei Tageslicht, unter Wolken und rund um die Uhr.</p>
-<p>meteorscan nutzt das französische Weltraumradar <b>GRAVES</b>, das ununterbrochen auf 143,050&nbsp;MHz sendet. Das Programm</p>
+<p>Meteor-Scanner nutzt das französische Weltraumradar <b>GRAVES</b>, das ununterbrochen auf 143,050&nbsp;MHz sendet. Das Programm</p>
 <ul>
 <li>zeigt das empfangene Band live als <b>Wasserfall</b>,</li>
 <li><b>erkennt</b> Echos selbst und sortiert Flugzeuge und Störungen aus,</li>
@@ -29,8 +29,8 @@
 <h1 id="need">Was Sie brauchen</h1>
 <table><tr><th>Teil</th><th>Hinweise</th></tr>
 <tr><td>Empfänger</td><td>Ein RTL-SDR-Stick. Entwickelt und gemessen wurde mit dem RTL-SDR Blog V4.</td></tr>
-<tr><td>Antenne</td><td>Eine Antenne für das 2-m-Band, zum Beispiel eine kleine Yagi oder eine logarithmisch-periodische Antenne, möglichst im Freien. Wohin sie zeigen muss, sagt Ihnen meteorscan ({{ref:connect}}).</td></tr>
-<tr><td>Rechner</td><td>Jeder aktuelle. In unseren Messungen brauchte meteorscan weniger als 10&nbsp;% eines Prozessorkerns.</td></tr>
+<tr><td>Antenne</td><td>Eine Antenne für das 2-m-Band, zum Beispiel eine kleine Yagi oder eine logarithmisch-periodische Antenne, möglichst im Freien. Wohin sie zeigen muss, sagt Ihnen Meteor-Scanner ({{ref:connect}}).</td></tr>
+<tr><td>Rechner</td><td>Jeder aktuelle. In unseren Messungen brauchte Meteor-Scanner weniger als 10&nbsp;% eines Prozessorkerns.</td></tr>
 <tr><td>USB-Kabel</td><td>Ein gutes. Ein schlechtes Kabel verursachte in einem Test zehn Aussetzer in zwanzig Minuten.</td></tr>
 <tr><td>Speicherplatz</td><td>Rund 840&nbsp;MB am Tag, wenn das Archiv eingeschaltet ist ({{ref:night}}), dazu 1 bis 2&nbsp;MB je Meteor.</td></tr></table>
 <h2>Betriebssysteme</h2>
@@ -62,7 +62,7 @@ python3 -m venv .venv
 <div class="tip"><b>Hat es geklappt?</b> Der Selbsttest prüft den ganzen Signalweg und braucht keinen Empfänger:<pre>.venv/bin/python -m meteorscan --selftest</pre></div>
 
 <h1 id="sim">Erster Start ohne Empfänger</h1>
-<p>Ohne weitere Angaben startet meteorscan mit einem eingebauten <b>Simulator</b>. Er erzeugt künstliche Meteore und Flugzeuge und eignet sich gut, um das Fenster kennenzulernen:</p>
+<p>Ohne weitere Angaben startet Meteor-Scanner mit einem eingebauten <b>Simulator</b>. Er erzeugt künstliche Meteore und Flugzeuge und eignet sich gut, um das Fenster kennenzulernen:</p>
 <pre>.venv/bin/python -m meteorscan</pre>
 <p>Mehr Betrieb, 60 Meteore je Minute:</p>
 <pre>.venv/bin/python -m meteorscan --meteor-rate 60</pre>
@@ -142,7 +142,7 @@ log = "scanner.log"</pre>
 <tr><td>{{ui:Events}}</td><td>Erkannte Ereignisse, in Klammern die gespeicherten.</td></tr>
 <tr><td>{{ui:Load}}</td><td>Benötigte Rechenzeit. Sie muss deutlich unter 100&nbsp;% bleiben.</td></tr>
 <tr><td>{{ui:Blocks}}, {{ui:Rows}} (-0)</td><td>Verarbeitete Daten. Die Zahl in Klammern zählt Verluste und sollte 0 bleiben.</td></tr>
-<tr><td>{{ui:NO DATA}} &hellip; s</td><td>Der Empfänger ist stehen geblieben. meteorscan startet ihn selbst neu.</td></tr></table>
+<tr><td>{{ui:NO DATA}} &hellip; s</td><td>Der Empfänger ist stehen geblieben. Meteor-Scanner startet ihn selbst neu.</td></tr></table>
 <p>Zum Beenden schließen Sie einfach das Fenster. Archiv und Datenbank werden dann sauber geschlossen.</p>
 
 <h1 id="events">Ereignisse verstehen</h1>
@@ -180,7 +180,7 @@ log = "scanner.log"</pre>
 <h1 id="night">Über Nacht beobachten</h1>
 <p>Meteorbeobachtung lebt von langen, ununterbrochenen Läufen. Die meisten sporadischen Meteore kommen in den frühen Morgenstunden.</p>
 <h2>Das Archiv einschalten</h2>
-<p>Mit <code>enabled = true</code> in <code>[archive]</code> zeichnet meteorscan fortlaufend den ganzen Wasserfall auf. Das hat zwei Vorteile:</p>
+<p>Mit <code>enabled = true</code> in <code>[archive]</code> zeichnet Meteor-Scanner fortlaufend den ganzen Wasserfall auf. Das hat zwei Vorteile:</p>
 <ul>
 <li><b>Ehrliche Raten.</b> Nur das Archiv zeigt, wann der Empfänger wirklich lief. Ohne es sieht ein Ausfall aus wie eine Stunde ohne Meteore.</li>
 <li><b>Eine zweite Chance.</b> Jede Nacht lässt sich später mit anderen Einstellungen neu auswerten ({{ref:more}}).</li>
@@ -270,7 +270,7 @@ log = "scanner.log"</pre>
     --replay archive/2026-12-14 --threshold 16 --min-snr 16 --events replay</pre>
 <p>Dabei entstehen Bilder und Messwerte, aber kein Ton, denn im Archiv ist keiner. Vorsicht mit <b>niedrigeren</b> Schwellen: An einem Testtag lieferten 12&nbsp;dB statt 13 nicht 250, sondern 1.534 vermeintliche Meteore, 11&nbsp;dB sogar mehr als 13.000. Fast alle zusätzlichen sind Rauschen.</p>
 <h2>Verändert sich die Anlage?</h2>
-<p>meteorscan schreibt jede Minute den Noise Floor mit. Steigt er über Wochen, gehen unbemerkt schwache Meteore verloren, vielleicht wegen Wasser im Kabel oder einer neuen Störquelle. So zeichnen Sie die letzten 30 Tage:</p>
+<p>Meteor-Scanner schreibt jede Minute den Noise Floor mit. Steigt er über Wochen, gehen unbemerkt schwache Meteore verloren, vielleicht wegen Wasser im Kabel oder einer neuen Störquelle. So zeichnen Sie die letzten 30 Tage:</p>
 <pre>.venv/bin/python -m meteorscan --config config.toml --noise --noise-days 30</pre>
 
 <h1 id="special">Besondere Fälle</h1>
@@ -294,7 +294,7 @@ python3 -m venv .venv
 .venv/bin/pip install numpy scipy matplotlib pillow</pre>
 <p>Soll der Scanner mit dem Rechner starten, speichern Sie dies als <code>~/.config/systemd/user/meteorscan.service</code>. Das Projekt liegt dabei im Ordner <code>meteorscan</code> in Ihrem Benutzerverzeichnis:</p>
 <pre>[Unit]
-Description=meteorscan receiver
+Description=Meteor-Scanner receiver
 
 [Service]
 WorkingDirectory=%h/meteorscan
@@ -315,7 +315,7 @@ sudo loginctl enable-linger $USER</pre>
 <h2>Zwei Empfänger</h2>
 <p>Starten Sie das Programm zweimal mit zwei Konfigurationsdateien. Jede braucht einen eigenen <code>device_index</code> in <code>[radio]</code> und ein eigenes <code>directory</code> in <code>[record]</code> und in <code>[archive]</code>.</p>
 <h2>Flugzeuge per ADS-B erkennen</h2>
-<p>Betreiben Sie dump1090 oder readsb, kann meteorscan ausrechnen, welches Echo jedes Flugzeug erzeugen muss, und es gezielt aussortieren. Ihr Standort muss dafür eingetragen sein:</p>
+<p>Betreiben Sie dump1090 oder readsb, kann Meteor-Scanner ausrechnen, welches Echo jedes Flugzeug erzeugen muss, und es gezielt aussortieren. Ihr Standort muss dafür eingetragen sein:</p>
 <pre>[adsb]
 enabled = true
 source  = "http://localhost:8080/data/aircraft.json"</pre>
@@ -329,7 +329,7 @@ source  = "http://localhost:8080/data/aircraft.json"</pre>
 <tr><td>Gar keine Meteore</td><td>Richtung und Kabel prüfen. Einige Stunden warten, am besten am frühen Morgen. Ändert sich der Rauschpegel, wenn Sie die Antenne abziehen? Wenn nicht, kommt das Signal nicht am Empfänger an.</td></tr>
 <tr><td>&bdquo;{{ui:NO DATA}}&ldquo;, viele Watchdog-Neustarts</td><td>Fast immer das USB-Kabel oder der Anschluss. Tauschen Sie zuerst das Kabel.</td></tr>
 <tr><td>Leeres Band nach hartem Abbruch, Meldung <code>i2c wr failed</code></td><td>Den Stick aus- und wieder einstecken.</td></tr>
-<tr><td>Viele Ereignisse auf einer Frequenz</td><td>Eine Störlinie. Nach einigen Wiederholungen sortiert meteorscan sie selbst aus. Suchen Sie nach Netzteilen in der Nähe.</td></tr>
+<tr><td>Viele Ereignisse auf einer Frequenz</td><td>Eine Störlinie. Nach einigen Wiederholungen sortiert Meteor-Scanner sie selbst aus. Suchen Sie nach Netzteilen in der Nähe.</td></tr>
 <tr><td>&bdquo;{{ui:ARCHIVE}}&ldquo;</td><td>Meist ist die Platte voll. Die Erkennung läuft weiter. Schaffen Sie Platz und starten Sie den Scanner neu.</td></tr>
 <tr><td>Webseite nicht erreichbar</td><td>Läuft <code>--serve</code>? Sind beide Geräte im selben Netz? Fragt die Firewall nach einer Erlaubnis?</td></tr>
 <tr><td>Die Seite meldet &bdquo;steht&ldquo;</td><td>Das Archiv ist seit 30&nbsp;Sekunden nicht gewachsen. Prüfen Sie, ob der Scanner noch läuft.</td></tr>

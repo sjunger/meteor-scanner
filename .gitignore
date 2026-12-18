@@ -1,8 +1,8 @@
 .venv/
 __pycache__/
 *.pyc
-# Daten eines Laufs: nur im Projektverzeichnis, nicht die gleichnamigen
-# Pakete unter meteorscan/ (archive, report)
+# Data of a run: only in the project directory, not the packages of the
+# same name below meteorscan/ (archive, report)
 /events/
 /archive/
 *.wav
@@ -11,18 +11,18 @@ __pycache__/
 config.toml
 *.app/
 assets/icon.*
-# Eigene Logos der Station - assets/logo.png und logo-light.png sind die
-# mitgelieferte Vorgabe und bleiben im Baum, alles andere nicht.
+# Logos of your own station - assets/logo.png and logo-light.png are the
+# default and stay in the tree, everything else does not.
 assets/*
 !assets/logo.png
 !assets/logo-light.png
 noise.png
-# Protokolle des Startobjekts und der Weboberflaeche
+# Logs of the launcher and the web interface
 *.log
-# Simulator-Laeufe, getrennt von den echten Daten
+# Simulator runs, separate from the real data
 /events-sim/
 /archive-sim/
-# Datenbank, Berichte und alles, was ein Lauf sonst erzeugt
+# Database, reports and everything else a run creates
 *.db
 *.db-journal
 /report/
@@ -32,7 +32,7 @@ noise.png
 !assets/logo-light.png
 # macOS
 .DS_Store
-# Paketbau
+# Package build
 build/
 dist/
 *.egg-info/

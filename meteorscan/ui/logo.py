@@ -12,9 +12,9 @@ size, and the report should get by without an installed font:
 
     python -c "from meteorscan.ui.logo import write_png; write_png()"
 
-The design is the word mark ``meteorscan`` in two colors - ``meteor`` in the
-text color of the report, ``scan`` in the accent -, preceded by the meteor
-from :mod:`meteorscan.ui.icon`.  The same mark is the favicon in the tab;
+The design is the word mark ``Meteor-Scanner`` in two colors - ``Meteor-`` in
+the text color of the report, ``Scanner`` in the accent -, preceded by the
+meteor from :mod:`meteorscan.ui.icon`.  The same mark is the favicon in the tab;
 that both carry the same sign is intended.
 """
 from __future__ import annotations
@@ -95,13 +95,13 @@ def render(height: int = HEIGHT, theme: Theme = DARK):
 
     big = int(height) * SUPER
     font = _font(int(big * FONT_SCALE))
-    parts = (("meteor", _rgb(theme.text)),
-             ("scan", _rgb(theme.accent)))
+    parts = (("Meteor-", _rgb(theme.text)),
+             ("Scanner", _rgb(theme.accent)))
 
     ruler = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
     text_w = int(sum(ruler.textlength(s, font=font) for s, _ in parts))
-    # Measure across the whole word, not per part: otherwise "scan" aligns
-    # to its own top edge and sits higher than "meteor".
+    # Measure across the whole word, not per part: otherwise the two
+    # could align to different top edges.
     box = ruler.textbbox((0, 0), "".join(s for s, _ in parts), font=font)
 
     mark = _mark(int(big * MARK_SCALE))
@@ -137,7 +137,7 @@ def write_pair(path: str | Path = "assets/logo.png",
     The report finds the light sibling image by exactly this naming rule -
     see :func:`meteorscan.report.daily._logo_for`.
 
-    ``accent`` colors the word part ``scan`` and has to match the
+    ``accent`` colors the word part ``Scanner`` and has to match the
     configuration by hand: the logo is a file, the report cannot recolor it.
     Whoever changes ``[report] accent`` generates it again.
     """

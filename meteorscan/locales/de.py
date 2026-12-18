@@ -51,9 +51,9 @@ TEXTS: dict[str, str] = {
         "Statistik",
     "Reports":
         "Berichte",
-    "<footer>meteorscan web interface &middot; read-only, reception runs "
+    "<footer>Meteor-Scanner web interface &middot; read-only, reception runs "
     "independently of it &middot; all times UTC</footer>":
-        "<footer>meteorscan Weboberfläche &middot; liest nur, der Empfang "
+        "<footer>Meteor-Scanner-Weboberfläche &middot; liest nur, der Empfang "
         "läuft unabhängig davon &middot; alle Zeiten UTC</footer>",
     "receiving":
         "empfängt",
@@ -596,11 +596,11 @@ TEXTS: dict[str, str] = {
         "<h2>Alle Ereignisse</h2>",
     "%Y-%m-%d %H:%M UTC":
         "%d.%m.%Y %H:%M UTC",
-    "<footer>Created {stamp} with meteorscan · {rows} events from {html}. "
+    "<footer>Created {stamp} with Meteor-Scanner · {rows} events from {html}. "
     "The classification is a heuristic on duration, Doppler spread and "
     "Doppler rate; without ADS-B matching an \"aircraft\" is a guess, not a "
     "finding.</footer></div>":
-        "<footer>Erzeugt {stamp} mit meteorscan · {rows} Ereignisse aus "
+        "<footer>Erzeugt {stamp} mit Meteor-Scanner · {rows} Ereignisse aus "
         "{html}. Die Klassifikation ist eine Heuristik aus Dauer, "
         "Dopplerhub und Doppler-Rate; ohne ADS-B-Abgleich ist ein "
         "„Flugzeug“ eine Vermutung, keine Feststellung.</footer></div>",

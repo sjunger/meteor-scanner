@@ -17,7 +17,7 @@ from .sources.simulator import SimulatorSource
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="meteorscan",
-        description=("Live waterfall for meteor scatter. The default is "
+        description=("Meteor-Scanner: live waterfall for meteor scatter. The default is "
                     "GRAVES on 143.050 MHz; other beacons - BRAMS on "
                     "49.970 MHz for example - via [radio] signal_freq, "
                     "[adsb] tx_lat/tx_lon and [station] beacon."))
@@ -474,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
     app.setApplicationName("meteorscan")
-    app.setApplicationDisplayName("Meteor Scanner")
+    app.setApplicationDisplayName("Meteor-Scanner")
     app.setWindowIcon(app_icon(cfg.ui.icon))
     window = MainWindow(pipeline, cfg)
     pipeline.start()

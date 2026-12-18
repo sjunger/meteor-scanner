@@ -551,8 +551,8 @@ async function upd() {
   } catch (e) {}
 }
 setInterval(upd, 15000);
-// Balken und Karten alle fuenf Minuten neu - aber nicht, waehrend gerade
-// ein Echo laeuft oder die Grossansicht offen ist.
+// Reload bars and cards every five minutes - but not while an echo is
+// playing or the large view is open.
 setInterval(() => {
   const box = document.getElementById('lightbox');
   if (document.querySelector('.playing') || (box && !box.hidden)) return;
@@ -788,7 +788,7 @@ class Pages:
                 + "</header>")
         page = f"Meteor-Scatter {title}" + (f" &middot; {_esc(self.name)}"
                                             if self.name else "")
-        foot = (tr("<footer>meteorscan web interface &middot; read-only, "
+        foot = (tr("<footer>Meteor-Scanner web interface &middot; read-only, "
                    "reception runs independently of it &middot; all times "
                    "UTC</footer>"))
         return (f"<!doctype html>\n<html lang=\"{language()}\">\n<head>\n"

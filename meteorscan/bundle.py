@@ -29,7 +29,7 @@ from . import __version__
 from .ui.icon import write_icns, write_png
 
 #: Default name - also the name that appears in the dock and the menu.
-APP_NAME = "Meteor Scanner"
+APP_NAME = "Meteor-Scanner"
 
 
 def _identifier(url: str = "") -> str:
@@ -276,7 +276,7 @@ def make_web_service(target: str | Path | None = None, *,
 
     out = (Path(target).expanduser() if target else
            Path.home() / ".config" / "systemd" / "user") / f"{label}.service"
-    lines = ["[Unit]", "Description=meteorscan web UI", "",
+    lines = ["[Unit]", "Description=Meteor-Scanner web UI", "",
              "[Service]", f"WorkingDirectory={workdir}",
              "ExecStart=" + " ".join(shlex.quote(c) for c in call)
              .replace("%", "%%"),

@@ -37,8 +37,8 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_utc ON events(utc);
 CREATE INDEX IF NOT EXISTS events_kind ON events(kind);
--- Was der Recorder nicht aufzeichnet, nur als Kennzahlen: ohne diese
--- Tabelle weiss niemand, wie viel aussortiert wurde und wann.
+-- What the recorder does not record, as key figures only: without this
+-- table nobody knows how much was rejected, and when.
 CREATE TABLE IF NOT EXISTS rejected (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     utc           TEXT    NOT NULL,

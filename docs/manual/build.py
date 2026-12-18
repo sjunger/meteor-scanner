@@ -23,8 +23,8 @@ sys.path.insert(0, str(ROOT))
 from meteorscan import __version__  # noqa: E402
 from meteorscan.locales.de import TEXTS  # noqa: E402
 
-OUT = {"en": "meteorscan-manual-en.pdf", "de": "meteorscan-handbuch-de.pdf"}
-TITLE = {"en": "meteorscan - User manual", "de": "meteorscan - Handbuch"}
+OUT = {"en": "meteor-scanner-manual-en.pdf", "de": "meteor-scanner-handbuch-de.pdf"}
+TITLE = {"en": "Meteor-Scanner - User manual", "de": "Meteor-Scanner - Handbuch"}
 CHAPTER = {"en": "chapter", "de": "Kapitel"}
 CHROMES = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
            "google-chrome", "chromium", "chromium-browser")

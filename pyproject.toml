@@ -1,10 +1,10 @@
 [build-system]
-# SPDX-Ausdruck in "license" erst ab setuptools 77
+# SPDX expression in "license" needs setuptools 77 or newer
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "meteorscan"
+name = "meteor-scanner"
 dynamic = ["version"]
 description = "Meteor scatter receiver for RTL-SDR: waterfall, detector, archive, daily report and web UI"
 readme = "README.md"
