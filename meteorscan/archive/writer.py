@@ -27,13 +27,13 @@ class ArchiveConflict(RuntimeError):
     switched off, instead of counting up to the error limit.
     """
 
-    def __init__(self, path, schief) -> None:
+    def __init__(self, path, conflicts) -> None:
         self.path = path
-        self.schief = schief
-        teile = ", ".join(f"{f}: found {a}, now {b}"
-                          for f, a, b in schief)
+        self.conflicts = conflicts
+        details = ", ".join(f"{f}: found {a}, now {b}"
+                          for f, a, b in conflicts)
         super().__init__(
-            (f"{path} belongs to a different recording ({teile}). Is a "
+            (f"{path} belongs to a different recording ({details}). Is a "
             "second scanner writing to the same archive directory? "
             "Every instance needs its own."))
 
@@ -170,20 +170,20 @@ class ArchiveWriter:
         if not path.exists() or not sidecar_path(path).exists():
             return
         try:
-            alt = read_sidecar(path)
+            old = read_sidecar(path)
         except (OSError, ValueError):
             # An unreadable sidecar file is a different problem; hiding it
             # here would be wrong, and so would handling it here.
             return
-        neu = {"bins": int(len(self.freqs)),
+        new = {"bins": int(len(self.freqs)),
                "freq_lo": float(self.freqs[0]),
                "freq_hi": float(self.freqs[-1]),
                "row_rate": float(self.row_rate),
                "offset_db": float(self._offset_db),
                **self.meta}
-        schief = incompatible(alt, neu)
-        if schief:
-            raise ArchiveConflict(path, schief)
+        conflicts = incompatible(old, new)
+        if conflicts:
+            raise ArchiveConflict(path, conflicts)
 
     def _flush(self) -> None:
         if not self._buf or self._fh is None:

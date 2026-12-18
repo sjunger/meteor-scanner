@@ -816,9 +816,9 @@ Three files are created per month:
 
 | File | Content |
 | --- | --- |
-| `colorgramme_YYYY-MM.png` | hours horizontally, days vertically, color = count |
-| `RMOB<MM><YYYY>.TXT` | days as rows, 24 hours as columns, semicolon |
-| `hourly_YYYY-MM.csv` | one row per hour plus coverage |
+| `colorgramme_YYYY-MM.png` | hours horizontally, days vertically, color = meteors per hour of observation |
+| `RMOB<MM><YYYY>.TXT` | days as rows, 24 hours as columns, semicolon; raw counts |
+| `hourly_YYYY-MM.csv` | one row per hour: count, coverage and rate |
 
 Only `underdense`, `overdense` and `head_echo` are counted - interference lines
 and aircraft stay out.
@@ -835,9 +835,13 @@ Things that easily go wrong:
   really recorded - including gaps from dropouts, because the archive has a
   time stamp per row. Without it, the report falls back to the rough assumption
   that observation was continuous on days with events.
-- **Partial hours distort rates.** That is why `hourly_*.csv` has a column
-  `coverage` from 0 to 1; whoever compares rates must normalize by it. The
-  counts themselves stay raw, as the monthly file expects.
+- **Partial hours distort rates.** That is why the colorgramme, the mean, the
+  maximum and the busiest hour are normalized to the observing time: 3 meteors
+  in half an hour are a rate of 6. `hourly_*.csv` has all three columns,
+  `count`, `coverage` from 0 to 1 and `rate`. Below 20 % coverage, that is 12
+  minutes, there is no rate: the column stays empty and the colorgramme gray,
+  because extrapolating from a few minutes produces outliers. The monthly file
+  for RMOB keeps the raw counts.
 - **The month is filled to its full length.** A monthly file always has all
   days, including those without observation.
 
@@ -1794,8 +1798,7 @@ database that way. They could be recognized only by `source = "sim"` in their
 
 ## Next steps
 
-1. Try out ADS-B matching and calibration against a running dump1090
-2. Normalize the rates in `--report` to the coverage instead of only stating it
+- Try out ADS-B matching and calibration against a running dump1090
 
 ## Known limits
 

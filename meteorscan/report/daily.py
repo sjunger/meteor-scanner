@@ -249,11 +249,11 @@ def collect(db_path: str | Path, day: date | None = None,
     # ``beacon`` exists only since beacons became selectable.  An older
     # database lacks the column - it is then filled with an empty string,
     # instead of swallowing the error and losing the day.
-    spalten = {row[1] for row in db.execute("PRAGMA table_info(events)")}
-    bake = "beacon" if "beacon" in spalten else "'' AS beacon"
+    columns = {row[1] for row in db.execute("PRAGMA table_info(events)")}
+    beacon_column = "beacon" if "beacon" in columns else "'' AS beacon"
     raw = db.execute(
         "SELECT utc, kind, peak_snr_db, duration, peak_freq, doppler_slope,"
-        f" bandwidth_hz, n_frames, path, id, f_min, f_max, {bake} FROM events"
+        f" bandwidth_hz, n_frames, path, id, f_min, f_max, {beacon_column} FROM events"
         " WHERE substr(utc, 1, 10) = ? ORDER BY utc", (day.isoformat(),)
     ).fetchall()
     db.close()
@@ -730,9 +730,9 @@ def _logo_for(path: str | Path, theme: Theme) -> str | None:
     """
     file = Path(path)
     if not theme.dark:
-        hell = file.with_name(f"{file.stem}-light{file.suffix}")
-        if hell.is_file():
-            file = hell
+        light = file.with_name(f"{file.stem}-light{file.suffix}")
+        if light.is_file():
+            file = light
     return _logo(file)
 
 
@@ -746,22 +746,22 @@ def stylesheet(mode: str = "dark", accent: str = "orange") -> str:
     ``prefers-color-scheme: light`` - a browser without a preference thus
     gets the report the way it has always been.
     """
-    grund, gegen = resolve(mode, accent)
-    schema = ("light dark" if gegen is not None
-              else ("dark" if grund.dark else "light"))
-    bloecke = [f":root {{ color-scheme: {schema}; {grund.css_vars()} }}"]
-    if gegen is not None:
+    base_theme, counterpart = resolve(mode, accent)
+    schema = ("light dark" if counterpart is not None
+              else ("dark" if base_theme.dark else "light"))
+    blocks = [f":root {{ color-scheme: {schema}; {base_theme.css_vars()} }}"]
+    if counterpart is not None:
         # Order is everything here: both rules have the same specificity, so
         # the later one wins.  If the basic rule came *after* the media
         # query, the charts of the other palette would always stay hidden -
         # in both schemes.
-        bloecke.append(f".only-{gegen.name} {{ display: none; }}")
-        bloecke.append(f"@media (prefers-color-scheme: "
-                       f"{'light' if gegen.name == 'light' else 'dark'}) "
-                       f"{{ :root {{ {gegen.css_vars()} }} "
-                       f".only-{grund.name} {{ display: none; }} "
-                       f".only-{gegen.name} {{ display: block; }} }}")
-    return "\n".join(bloecke) + "\n" + CSS
+        blocks.append(f".only-{counterpart.name} {{ display: none; }}")
+        blocks.append(f"@media (prefers-color-scheme: "
+                       f"{'light' if counterpart.name == 'light' else 'dark'}) "
+                       f"{{ :root {{ {counterpart.css_vars()} }} "
+                       f".only-{base_theme.name} {{ display: none; }} "
+                       f".only-{counterpart.name} {{ display: block; }} }}")
+    return "\n".join(blocks) + "\n" + CSS
 
 
 CSS = """
@@ -1122,15 +1122,15 @@ def _station_block(station: Any) -> str:
     if place:
         lines.append(place)
     if lat is not None and lon is not None:
-        ort = (f"{abs(lat):.2f}°{'N' if lat >= 0 else 'S'} "
+        position = (f"{abs(lat):.2f}°{'N' if lat >= 0 else 'S'} "
                f"{abs(lon):.2f}°{tr('E') if lon >= 0 else 'W'}")
         # The altitude is attached to the line with the coordinates instead
         # of getting its own: standing alone, "40 m" would be no location,
         # and the header should not grow by a line because of a minor
         # matter.
         if alt is not None:
-            ort += f" · {alt:.0f} m"
-        lines.append(ort)
+            position += f" · {alt:.0f} m"
+        lines.append(position)
     if url:
         safe = html.escape(url)
         href = safe if "://" in safe else f"https://{safe}"
@@ -1220,10 +1220,10 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    grund, gegen = resolve(theme, accent)
-    paletten = [grund] + ([gegen] if gegen is not None else [])
+    base_theme, counterpart = resolve(theme, accent)
+    themes = [base_theme] + ([counterpart] if counterpart is not None else [])
 
-    def _diagramm(macher, alt: str) -> str:
+    def _chart(make, alt: str) -> str:
         """One ``<img>`` per palette.
 
         A raster image cannot follow a media query: with ``auto`` the same
@@ -1231,16 +1231,16 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
         one.  Measured, all charts together take 0.84 percent of the report
         - next to the recordings, the second set does not matter.
         """
-        stuecke = []
-        for palette in paletten:
-            daten = macher(palette)
-            if not daten:
+        pieces = []
+        for palette in themes:
+            logo_data = make(palette)
+            if not logo_data:
                 return ""
-            klasse = (f' class="only-{palette.name}"'
-                      if gegen is not None else "")
-            stuecke.append(f'<img{klasse} src="data:image/png;base64,'
-                           f'{daten}" alt="{alt}">')
-        return "".join(stuecke)
+            css_class = (f' class="only-{palette.name}"'
+                      if counterpart is not None else "")
+            pieces.append(f'<img{css_class} src="data:image/png;base64,'
+                           f'{logo_data}" alt="{alt}">')
+        return "".join(pieces)
 
     meteors = report.meteors
     per_hour = report.meteors_per_hour
@@ -1283,23 +1283,23 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                                     if k not in METEOR_KINDS)))
 
     parts: list[str] = []
-    quelle = (getattr(station, "logo", "") or "") if station else ""
-    if quelle:
-        marken = [(pal, _logo_for(quelle, pal)) for pal in paletten]
+    logo_source = (getattr(station, "logo", "") or "") if station else ""
+    if logo_source:
+        marks = [(pal, _logo_for(logo_source, pal)) for pal in themes]
         # If there is no light sibling image, both are the same address -
         # then one <img> is enough, instead of embedding the same image
         # twice.
-        if len({d for _, d in marken}) == 1:
-            marken = marken[:1]
+        if len({d for _, d in marks}) == 1:
+            marks = marks[:1]
     else:
-        marken = []
+        marks = []
     parts.append('<div class="wrap"><header>')
-    for pal, daten in marken:
-        if not daten:
+    for pal, logo_data in marks:
+        if not logo_data:
             continue
-        klasse = ("logo" if len(marken) == 1
+        css_class = ("logo" if len(marks) == 1
                   else f"logo only-{pal.name}")
-        parts.append(f'<img class="{klasse}" src="{daten}" alt="">')
+        parts.append(f'<img class="{css_class}" src="{logo_data}" alt="">')
     # The beacon is in the header because a measurement record has to say
     # what was being listened to.  Name from [station] beacon, frequency
     # from [radio]; which frequency applied to the *individual* event is
@@ -1308,26 +1308,26 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
     # configuration: the report should say what was *recorded*, not what is
     # currently set.  The two differ as soon as someone changes the beacon
     # and then generates an old day again.
-    aus_daten = report.beacons
-    gestellt = (beacon or (getattr(station, "beacon", "") or "")) if station \
+    from_data = report.beacons
+    configured = (beacon or (getattr(station, "beacon", "") or "")) if station \
         else beacon
-    name = " + ".join(aus_daten) if aus_daten else gestellt
-    teile = [html.escape(str(name))] if name else []
+    name = " + ".join(from_data) if from_data else configured
+    heading_parts = [html.escape(str(name))] if name else []
     # The frequency is not stored per event in the database, only in the
     # configuration.  It may therefore be included only if both mean the
     # same beacon - otherwise there would be a number nobody vouches for.
-    passt = (not aus_daten) or (len(aus_daten) == 1
-                                and aus_daten[0] == gestellt)
-    if signal_freq and passt:
+    matches = (not from_data) or (len(from_data) == 1
+                                and from_data[0] == configured)
+    if signal_freq and matches:
         # Decimal mark as everywhere else in the report.
-        teile.append(decimal(f"{signal_freq / 1e6:.3f}") + " MHz")
+        heading_parts.append(decimal(f"{signal_freq / 1e6:.3f}") + " MHz")
     # A space, not a middle dot: "GRAVES 143.050 MHz" is *one* piece of
     # information, not two next to each other - and that is how it read
     # before the name came from the configuration.
-    bake = " ".join(teile)
+    beacon_text = " ".join(heading_parts)
     parts.append(tr("<h1>Meteor-Scatter · Daily report<small>{day_label} "
                     "(UTC)", day_label=day_label)
-                 + (f" · {bake}" if bake else "") + "</small></h1>")
+                 + (f" · {beacon_text}" if beacon_text else "") + "</small></h1>")
     if station:
         block = _station_block(station)
         if block:
@@ -1353,16 +1353,16 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
 
     parts.append(tr("<h2>Course of the day</h2>"))
     parts.append("<figure>"
-                 + _diagramm(lambda t: chart_hours(report, t), tr("Hourly counts"))
+                 + _chart(lambda t: chart_hours(report, t), tr("Hourly counts"))
                  + tr("<figcaption>Bars: meteors counted per hour by "
                       "class. Below: the share of the hour during which "
                       "the receiver was running – where it is missing, a "
                       "low count is not a minimum of "
                       "activity.</figcaption></figure>"))
 
-    colorgram = _diagramm(lambda t: chart_colorgram(report, colormap, t),
+    colorgram = _chart(lambda t: chart_colorgram(report, colormap, t),
                           tr("Colorgramme"))
-    population = _diagramm(lambda t: chart_population(report, t),
+    population = _chart(lambda t: chart_population(report, t),
                            tr("Duration against SNR"))
     parts.append(tr("<h2>In context</h2>"))
     if colorgram:
@@ -1380,7 +1380,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                       "reliably, but does not get every single case "
                       "right.</p></div></div>", report=_kind_table(report)))
 
-    noise_chart = _diagramm(lambda t: chart_noise(report, colormap, t),
+    noise_chart = _chart(lambda t: chart_noise(report, colormap, t),
                             tr("Noise floor of the day"))
     if noise_chart:
         hot = report.noise.hot_bins()
@@ -1443,11 +1443,11 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
             # nobody could explain why.  The same goes for the duration at
             # "1.00 s".
             for row in shots:
-                stark = (plot3d_min_snr > 0
+                by_snr = (plot3d_min_snr > 0
                          and round(row.snr_db, 1) >= plot3d_min_snr)
-                lang = (plot3d_min_ms > 0
+                by_duration = (plot3d_min_ms > 0
                         and round(row.duration, 2) >= plot3d_min_ms / 1000.0)
-                if not (stark or lang):
+                if not (by_snr or by_duration):
                     continue
                 data = embed_plot3d(row, report.archive_dir)
                 if data:
@@ -1532,16 +1532,16 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
             # The reader should know why *these* events have a cube -
             # otherwise the selection looks arbitrary, especially when a
             # weak long echo stands next to a strong short one.
-            grund = []
+            base_theme = []
             if plot3d_min_snr > 0:
-                grund.append(tr("from {snr:.1f} dB", snr=plot3d_min_snr))
+                base_theme.append(tr("from {snr:.1f} dB", snr=plot3d_min_snr))
             if plot3d_min_ms > 0:
-                grund.append(tr("from {x:.2f} s duration",
+                base_theme.append(tr("from {x:.2f} s duration",
                                 x=plot3d_min_ms / 1000.0))
             hint.append(tr("The cube on {spatial} events {x} downloads a "
                            "spatial view – it is contained in the report "
                            "but not displayed.", spatial=len(spatial),
-                           x=tr(" or ").join(grund)))
+                           x=tr(" or ").join(base_theme)))
         parts.append(f'<p class="lb-hint">{" ".join(hint)}</p>')
 
     if report.rows:

@@ -143,7 +143,7 @@ def write_pair(path: str | Path = "assets/logo.png",
     """
     from ..report.theme import LIGHT
 
-    dunkel = Path(path)
-    hell = dunkel.with_name(f"{dunkel.stem}-light{dunkel.suffix}")
-    return (write_png(dunkel, height, DARK.with_accent(accent)),
-            write_png(hell, height, LIGHT.with_accent(accent)))
+    dark = Path(path)
+    light = dark.with_name(f"{dark.stem}-light{dark.suffix}")
+    return (write_png(dark, height, DARK.with_accent(accent)),
+            write_png(light, height, LIGHT.with_accent(accent)))

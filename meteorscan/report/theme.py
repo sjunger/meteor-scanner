@@ -108,9 +108,9 @@ class Theme:
         """
         from dataclasses import replace
 
-        ton = ACCENTS[accent_name(name)][0 if self.dark else 1]
-        auf = max(("#14161a", "#ffffff"), key=lambda c: contrast(c, ton))
-        return replace(self, accent=ton, on_accent=auf)
+        tone = ACCENTS[accent_name(name)][0 if self.dark else 1]
+        auf = max(("#14161a", "#ffffff"), key=lambda c: contrast(c, tone))
+        return replace(self, accent=tone, on_accent=auf)
 
     def css_vars(self) -> str:
         """The palette as CSS variables, without an enclosing block."""
@@ -215,12 +215,12 @@ def resolve(mode: str, accent: str = "orange") -> tuple[Theme, Theme | None]:
     ``dark``: if a browser states no preference at all, the report stays the
     way it has always been.
     """
-    ton = accent_name(accent)
+    tone = accent_name(accent)
     key = (mode or "dark").strip().lower()
     if key == "auto":
-        return DARK.with_accent(ton), LIGHT.with_accent(ton)
+        return DARK.with_accent(tone), LIGHT.with_accent(tone)
     if key not in THEMES:
         raise ValueError(
             f"Unknown color scheme {mode!r} - allowed are "
             + ", ".join(MODES))
-    return THEMES[key].with_accent(ton), None
+    return THEMES[key].with_accent(tone), None

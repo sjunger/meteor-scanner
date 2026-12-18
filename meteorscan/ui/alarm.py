@@ -58,18 +58,18 @@ PEAK = 0.5
 def samples() -> np.ndarray:
     """The ping as ``float64`` between -1 and 1."""
     t = np.arange(int(LENGTH * RATE)) / RATE
-    ton = (np.sin(2 * np.pi * TONE * t)
+    tone = (np.sin(2 * np.pi * TONE * t)
            + 10.0 ** (OVERTONE_DB / 20.0) * np.sin(4 * np.pi * TONE * t))
     # Attack as a quarter wave of the cosine: continuous in value *and*
     # slope, so that nothing clicks at the start or at the transition.
-    huelle = np.exp(-t / DECAY)
-    ein = t < ATTACK
-    huelle[ein] *= 0.5 * (1.0 - np.cos(np.pi * t[ein] / ATTACK))
+    envelope = np.exp(-t / DECAY)
+    fade_in = t < ATTACK
+    envelope[fade_in] *= 0.5 * (1.0 - np.cos(np.pi * t[fade_in] / ATTACK))
     rest = t[-1] - t
-    aus = rest < RELEASE
-    huelle[aus] *= 0.5 * (1.0 - np.cos(np.pi * rest[aus] / RELEASE))
-    welle = ton * huelle
-    return welle / np.abs(welle).max() * PEAK
+    fade_out = rest < RELEASE
+    envelope[fade_out] *= 0.5 * (1.0 - np.cos(np.pi * rest[fade_out] / RELEASE))
+    wave = tone * envelope
+    return wave / np.abs(wave).max() * PEAK
 
 
 def write_wav(path: str | Path) -> Path:
@@ -111,12 +111,12 @@ class Alarm:
             from PyQt6.QtCore import QUrl
             from PyQt6.QtMultimedia import QSoundEffect
 
-            datei = write_wav(cache_file())
+            wav_file = write_wav(cache_file())
             self._effect = QSoundEffect()
-            self._effect.setSource(QUrl.fromLocalFile(str(datei)))
+            self._effect.setSource(QUrl.fromLocalFile(str(wav_file)))
             self._effect.setVolume(1.0)
-        except Exception as fehler:                     # noqa: BLE001
-            self.error = f"{type(fehler).__name__}: {fehler}"
+        except Exception as exc:                        # noqa: BLE001
+            self.error = f"{type(exc).__name__}: {exc}"
 
     @property
     def available(self) -> bool:
@@ -154,39 +154,39 @@ def bell_icon(on: bool, colour: str = "#ff7300", off: str = "#8b9096"):
 
     px = QtGui.QPixmap(BELL, BELL)
     px.fill(QtCore.Qt.GlobalColor.transparent)
-    mal = QtGui.QPainter(px)
-    mal.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-    ton = QtGui.QColor(colour if on else off)
+    painter = QtGui.QPainter(px)
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    tone = QtGui.QColor(colour if on else off)
 
     # The body: a dome on a horizontal rim.  Drawn as a path and not
     # composed of circles - a circle segment leaves a visible edge at the
     # seam.
-    weg = QtGui.QPainterPath()
-    weg.moveTo(14, 40)
-    weg.cubicTo(14, 20, 20, 15, 32, 13)
-    weg.cubicTo(44, 15, 50, 20, 50, 40)
-    stift = QtGui.QPen(ton, 4.4)
-    stift.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)
-    stift.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
-    mal.setPen(stift)
-    mal.drawPath(weg)
-    mal.drawLine(10, 42, 54, 42)          # rim
-    mal.drawLine(32, 9, 32, 13)           # handle
+    outline = QtGui.QPainterPath()
+    outline.moveTo(14, 40)
+    outline.cubicTo(14, 20, 20, 15, 32, 13)
+    outline.cubicTo(44, 15, 50, 20, 50, 40)
+    pen = QtGui.QPen(tone, 4.4)
+    pen.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)
+    pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
+    painter.setPen(pen)
+    painter.drawPath(outline)
+    painter.drawLine(10, 42, 54, 42)          # rim
+    painter.drawLine(32, 9, 32, 13)           # handle
     # The clapper: a small arc below the rim.
-    mal.drawArc(QtCore.QRectF(26, 44, 12, 12), 180 * 16, 180 * 16)
+    painter.drawArc(QtCore.QRectF(26, 44, 12, 12), 180 * 16, 180 * 16)
 
     if not on:
         # The stroke gets a transparent border so that it stands out from
         # the body it crosses.
-        mal.setCompositionMode(
+        painter.setCompositionMode(
             QtGui.QPainter.CompositionMode.CompositionMode_Clear)
-        mal.setPen(QtGui.QPen(QtCore.Qt.GlobalColor.transparent, 9.0))
-        mal.drawLine(12, 54, 52, 10)
-        mal.setCompositionMode(
+        painter.setPen(QtGui.QPen(QtCore.Qt.GlobalColor.transparent, 9.0))
+        painter.drawLine(12, 54, 52, 10)
+        painter.setCompositionMode(
             QtGui.QPainter.CompositionMode.CompositionMode_SourceOver)
-        mal.setPen(QtGui.QPen(ton, 4.4,
+        painter.setPen(QtGui.QPen(tone, 4.4,
                               cap=QtCore.Qt.PenCapStyle.RoundCap))
-        mal.drawLine(12, 54, 52, 10)
+        painter.drawLine(12, 54, 52, 10)
 
-    mal.end()
+    painter.end()
     return QtGui.QIcon(px)

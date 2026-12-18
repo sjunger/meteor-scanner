@@ -378,6 +378,8 @@ TEXTS: dict[str, str] = {
         "nicht beobachtet",
     "Meteors per hour":
         "Meteore je Stunde",
+    "Meteors per hour of observation":
+        "Meteore je Beobachtungsstunde",
     "Meteors per hour, {r} – {bottom} meteors in {hours_observed:.1f} h of "
     "observation":
         "Meteore je Stunde, {r} – {bottom} Meteore in {hours_observed:.1f} "
@@ -618,6 +620,8 @@ TEXTS: dict[str, str] = {
         "grau = nicht gemessen",
     "Diurnal curve":
         "Tagesgang",
+    "gray = observed for less than {minutes:.0f} min":
+        "grau = weniger als {minutes:.0f} min beobachtet",
     "gray = not observed":
         "grau = nicht beobachtet",
     "Colorgramme - {total} events ({x})":

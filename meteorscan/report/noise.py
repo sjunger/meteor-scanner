@@ -430,7 +430,7 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
         theme = DARK if dark else LIGHT
     dark = theme.dark
     paper, ink, grey = theme.surface, theme.bg, theme.muted
-    kante = theme.line
+    edge_color = theme.line
     raster = "#ffffff14" if dark else "#00000014"
 
     height = 6.6 if wide else 4.2
@@ -455,7 +455,7 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
     for a in axes:
         a.set_facecolor(ink)
         for spine in a.spines.values():
-            spine.set_color(kante)
+            spine.set_color(edge_color)
         a.tick_params(colors=grey, labelsize=8)
         a.xaxis.label.set_color(grey)
         a.yaxis.label.set_color(grey)
@@ -538,7 +538,7 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
         bar = fig.colorbar(image, ax=heat, pad=0.02)
         bar.set_label("Noise Floor [dBFS]", color=grey, fontsize=8)
         bar.ax.tick_params(colors=grey, labelsize=7)
-        bar.outline.set_edgecolor(kante)
+        bar.outline.set_edgecolor(edge_color)
         if masked.mask.any():
             heat.text(0.995, -0.20, tr("gray = not measured"),
                       transform=heat.transAxes, ha="right", va="top",

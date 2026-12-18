@@ -71,18 +71,18 @@ IDENTITY = ("bins", "freq_lo", "freq_hi", "row_rate", "offset_db",
             "step_db", "signal_freq")
 
 
-def incompatible(alt: dict, neu: dict) -> list[tuple[str, object, object]]:
+def incompatible(old: dict, new: dict) -> list[tuple[str, object, object]]:
     """Which parameters of an existing file do not match the new ones.
 
     Only what the *existing* file contains is compared: older archives do
     not know ``signal_freq`` yet, and what is missing there cannot be
     refuted.
     """
-    schief = []
-    for feld in IDENTITY:
-        if feld not in alt:
+    conflicts = []
+    for field_name in IDENTITY:
+        if field_name not in old:
             continue
-        a, b = alt[feld], neu.get(feld)
+        a, b = old[field_name], new.get(field_name)
         if b is None:
             continue
         if isinstance(a, (int, float)) and isinstance(b, (int, float)):
@@ -90,8 +90,8 @@ def incompatible(alt: dict, neu: dict) -> list[tuple[str, object, object]]:
                 continue
         elif a == b:
             continue
-        schief.append((feld, a, b))
-    return schief
+        conflicts.append((field_name, a, b))
+    return conflicts
 
 
 def read_sidecar(path: Path) -> dict:

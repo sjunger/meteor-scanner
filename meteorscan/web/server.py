@@ -376,28 +376,28 @@ class ReportJob:
         self.last: dict | None = None
 
     @staticmethod
-    def valid(tag: str) -> bool:
-        return tag in ("today", "yesterday", "heute", "gestern") or bool(_DATE.match(tag))
+    def valid(day_name: str) -> bool:
+        return day_name in ("today", "yesterday", "heute", "gestern") or bool(_DATE.match(day_name))
 
-    def start(self, tag: str) -> str:
-        if not self.valid(tag):
+    def start(self, day_name: str) -> str:
+        if not self.valid(day_name):
             return tr("invalid day")
         with self._lock:
             if self.running:
                 return tr("already running ({running})", running=self.running)
-            self.running, self.started = tag, time.time()
-        threading.Thread(target=self._run, args=(tag,), daemon=True).start()
+            self.running, self.started = day_name, time.time()
+        threading.Thread(target=self._run, args=(day_name,), daemon=True).start()
         return tr("started")
 
-    def _run(self, tag: str) -> None:
+    def _run(self, day_name: str) -> None:
         try:
-            done = subprocess.run(self.command(tag), capture_output=True,
+            done = subprocess.run(self.command(day_name), capture_output=True,
                                   text=True, timeout=3600)
             lines = [s for s in (done.stdout + done.stderr).splitlines() if s]
-            result = {"day": tag, "ok": done.returncode == 0,
+            result = {"day": day_name, "ok": done.returncode == 0,
                       "text": lines[-3:]}
         except (OSError, subprocess.SubprocessError) as exc:
-            result = {"day": tag, "ok": False, "text": [str(exc)]}
+            result = {"day": day_name, "ok": False, "text": [str(exc)]}
         result["seconds"] = round(time.time() - self.started, 1)
         with self._lock:
             self.last, self.running = result, None
@@ -468,11 +468,11 @@ class Scheduler:
 
 def daily_command(config: str | None, reports: str):
     """Call for a report - the same as from the command line."""
-    def build(tag: str) -> list[str]:
+    def build(day_name: str) -> list[str]:
         cmd = [sys.executable, "-m", "meteorscan"]
         if config:
             cmd += ["--config", config]
-        cmd += ["--daily", "--daily-date", tag, "--report-out", reports]
+        cmd += ["--daily", "--daily-date", day_name, "--report-out", reports]
         # nice: on a full day the report works through spectrograms for a
         # minute - the reception should not notice it.
         nice = shutil.which("nice")
@@ -774,7 +774,7 @@ class Pages:
         st = cfg.station
         self.name = st.name or ""
         freq = decimal(f"{cfg.radio.signal_freq / 1e6:.3f}") + " MHz"
-        self.bake = " ".join(t for t in (_esc(st.beacon or ""), freq) if t)
+        self.beacon_text = " ".join(t for t in (_esc(st.beacon or ""), freq) if t)
 
     def frame(self, active: str, title: str, sub: str, body: str,
               script: str = "") -> str:
@@ -895,7 +895,7 @@ class Pages:
                      + "</pre>")
         sub = (tr("As of <span data-k=\"utc\">{utc}</span> UTC",
                   utc=_esc(s["utc"]))
-               + (f" &middot; {self.bake}" if self.bake else ""))
+               + (f" &middot; {self.beacon_text}" if self.beacon_text else ""))
         return self.frame("/", "Live", sub, body, _status_js())
 
     def days(self) -> str:
@@ -913,7 +913,7 @@ class Pages:
             body += (f'<tr><td><a href="/day/{day}">{day}</a></td>'
                      f"<td>{meteors}</td><td>{rejected}</td><td>{link}</td></tr>")
         body += "</tbody></table></div>"
-        sub = tr("{rows} days", rows=len(rows)) + (f" &middot; {self.bake}" if self.bake
+        sub = tr("{rows} days", rows=len(rows)) + (f" &middot; {self.beacon_text}" if self.beacon_text
                                      else "")
         return self.frame("/days", tr("Days"), sub, body)
 
@@ -970,7 +970,7 @@ class Pages:
             label = datetime.fromisoformat(day).strftime(tr("%Y-%m-%d"))
         except ValueError:
             label = day
-        sub = f"{label} (UTC)" + (f" &middot; {self.bake}" if self.bake else "")
+        sub = f"{label} (UTC)" + (f" &middot; {self.beacon_text}" if self.beacon_text else "")
         return self.frame("/days", tr("Day"), sub, body)
 
     def _rel(self, name: str) -> str:
@@ -1023,8 +1023,8 @@ class Pages:
                      f"<td>{stat.st_size / 1e6:.1f} MB</td>"
                      f"<td>{when:%Y-%m-%d %H:%M} UTC</td></tr>")
         body += "</tbody></table></div>"
-        sub = tr("{items} reports", items=len(items)) + (f" &middot; {self.bake}"
-                                          if self.bake else "")
+        sub = tr("{items} reports", items=len(items)) + (f" &middot; {self.beacon_text}"
+                                          if self.beacon_text else "")
         return self.frame("/reports", tr("Reports"), sub, body)
 
     def _rejected(self, window: Window, figure) -> str:
@@ -1378,9 +1378,9 @@ class Handler(BaseHTTPRequestHandler):
         form = parse_qs(self.rfile.read(size).decode("utf-8", "replace"))
         # Several fields are named "day" (buttons and input field): the
         # first one that is not empty wins.
-        tag = next((t.strip() for t in form.get("day", []) if t.strip()), "")
-        note = self.pages.job.start(tag)
-        self._send(self.pages.reports(f"{tag or '(leer)'}: {note}"))
+        day_name = next((t.strip() for t in form.get("day", []) if t.strip()), "")
+        note = self.pages.job.start(day_name)
+        self._send(self.pages.reports(f"{day_name or '(empty)'}: {note}"))
 
     def _stats_file(self, name: str, query: dict) -> None:
         """Chart or hourly table of the statistics.

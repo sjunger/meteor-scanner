@@ -352,12 +352,12 @@ class Recorder:
         """
         if self._db is None:
             return
-        fremd = [b for (b,) in self._db.execute(
+        foreign = [b for (b,) in self._db.execute(
             "SELECT DISTINCT beacon FROM events WHERE beacon <> ''")
             if b != self.beacon]
-        if fremd:
+        if foreign:
             print((f"[events] {self.root / 'events.db'} already contains "
-                  f"events from {', '.join(sorted(fremd))}, now "
+                  f"events from {', '.join(sorted(foreign))}, now "
                   f"{self.beacon or '(unnamed)'} is being written. "
                   "The column keeps the two apart, but the daily "
                   "report counts them together - better use a separate "

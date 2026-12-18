@@ -3,15 +3,48 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from pyqtgraph.Qt import QtCore, QtWidgets
+from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
 from ..config import Config
 from ..dsp.pipeline import Pipeline
 from ..i18n import tr
-from . import colormaps
+from . import colormaps, statusline
 from .waterfall import WaterfallView
 
 HISTORY_CHOICES = (30, 60, 120, 300, 600)
+
+
+class StatusLabel(QtWidgets.QLabel):
+    """Status line that never runs into the widgets on its right.
+
+    ``QStatusBar.showMessage`` simply draws its text across the whole bar,
+    also underneath the antenna direction.  A label in the layout gets only
+    the space that is really free, and fills it with what matters most.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._parts: list[tuple[int, str]] = []
+        # Do not let the text decide how narrow the window may become.
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored,
+                           QtWidgets.QSizePolicy.Policy.Preferred)
+
+    def set_parts(self, parts: list[tuple[int, str]]) -> None:
+        self._parts = parts
+        self._refit()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt style)
+        super().resizeEvent(event)
+        self._refit()
+
+    def _refit(self) -> None:
+        metrics = QtGui.QFontMetricsF(self.font())
+        width = self.contentsRect().width()
+        text = statusline.fit(self._parts, width, metrics.horizontalAdvance)
+        self.setText(metrics.elidedText(
+            text, QtCore.Qt.TextElideMode.ElideRight, width))
+        # Nothing is lost: the tooltip has everything.
+        self.setToolTip("\n".join(t for _, t in self._parts))
 
 
 class MainWindow(QtWidgets.QMainWindow):
@@ -40,7 +73,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.setCentralWidget(central)
 
         self.status = self.statusBar()
-        self.status.showMessage(pipeline.describe())
+        self.status_label = StatusLabel()
+        self.status_label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.status.addWidget(self.status_label, 1)
+        self.status_label.set_parts([(0, pipeline.describe())])
         # The direction to the transmitter does not change - so it does not
         # belong in the message rebuilt every half second but fixed at the
         # edge.
@@ -155,8 +191,8 @@ class MainWindow(QtWidgets.QMainWindow):
         return self.alarm_btn
 
     def _update_bell(self) -> None:
-        an = self.alarm.enabled
-        self.alarm_btn.setIcon(self._bell_on if an else self._bell_off)
+        enabled = self.alarm.enabled
+        self.alarm_btn.setIcon(self._bell_on if enabled else self._bell_off)
         if not self.alarm.available:
             # Silent, but visibly silent: a button that does nothing and
             # looks like one that does is worse than none.
@@ -166,7 +202,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self.alarm_btn.setToolTip(
             (tr("Alert sound on: a ping for every detected event")
-             if an else tr("Alert sound off"))
+             if enabled else tr("Alert sound off"))
             + tr(".  It counts the same as \"Events\" in the status bar - so "
                  "aircraft and interfering carriers as well."))
 
@@ -213,42 +249,49 @@ class MainWindow(QtWidgets.QMainWindow):
             self._events_seen = st.events_total
             self.alarm.play()
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        parts = [f"{now} UTC",
-                 tr("Noise {noise_db:6.1f} dB", noise_db=st.noise_db),
-                 f"Peak {st.peak_snr_db:5.1f} dB SNR",
-                 tr("Load {x:4.0f} %", x=st.load*100),
-                 tr("Blocks {blocks_in} (-{blocks_dropped})",
-                    blocks_in=st.blocks_in, blocks_dropped=st.blocks_dropped),
-                 tr("Rows {frames_out} (-{frames_dropped})",
-                    frames_out=st.frames_out, frames_dropped=st.frames_dropped)]
-        if self.pipeline.detector is not None:
-            parts.insert(3, tr("Events {events_total} ({events_written} "
-                               "rec.)", events_total=st.events_total,
-                               events_written=st.events_written))
+        # (rank, text): in a narrow window the highest rank goes first.  Lost
+        # blocks or rows and all warnings have rank 0 and always stay.
+        parts = [(1, f"{now} UTC"),
+                 (3, tr("Noise {noise_db:6.1f} dB", noise_db=st.noise_db))]
         # The completed value for the minute next to the moving average: it
         # stands still while "Noise" follows every disturbance, and is thus
         # the value from which a drift can be read.
         if st.noise_floor_db:
-            parts.insert(2, f"Floor {st.noise_floor_db:6.1f} dBFS")
+            parts.append((4, f"Floor {st.noise_floor_db:6.1f} dBFS"))
+        parts.append((5, f"Peak {st.peak_snr_db:5.1f} dB SNR"))
+        if self.pipeline.detector is not None:
+            parts.append((2, tr("Events {events_total} ({events_written} "
+                                "rec.)", events_total=st.events_total,
+                                events_written=st.events_written)))
+        parts += [(7, tr("Load {x:4.0f} %", x=st.load*100)),
+                  (0 if st.blocks_dropped else 9,
+                   tr("Blocks {blocks_in} (-{blocks_dropped})",
+                      blocks_in=st.blocks_in,
+                      blocks_dropped=st.blocks_dropped)),
+                  (0 if st.frames_dropped else 8,
+                   tr("Rows {frames_out} (-{frames_dropped})",
+                      frames_out=st.frames_out,
+                      frames_dropped=st.frames_dropped))]
         archive = self.pipeline.archive
         if archive is not None and archive.disabled:
-            parts.append(tr("ARCHIVE DISABLED (write error)"))
+            parts.append((0, tr("ARCHIVE DISABLED (write error)")))
         elif archive is not None and (archive.dropped or archive.clipped_high
                                       or archive.errors):
-            parts.append(tr("ARCHIVE is losing data ({dropped} rows, "
-                            "{clipped_high} values, {errors} errors)",
-                            dropped=archive.dropped,
-                            clipped_high=archive.clipped_high,
-                            errors=archive.errors))
+            parts.append((0, tr("ARCHIVE is losing data ({dropped} rows, "
+                                "{clipped_high} values, {errors} errors)",
+                                dropped=archive.dropped,
+                                clipped_high=archive.clipped_high,
+                                errors=archive.errors)))
         cal = self.pipeline.calibrator
         if cal is not None and cal.ready:
-            parts.append(f"LO {cal.offset_hz:+.1f} Hz ({cal.ppm:+.2f} ppm)")
+            parts.append((6, f"LO {cal.offset_hz:+.1f} Hz "
+                             f"({cal.ppm:+.2f} ppm)"))
         if st.stalled:
-            parts.append(tr("NO DATA for {data_age:.0f} s",
-                            data_age=st.data_age))
+            parts.append((0, tr("NO DATA for {data_age:.0f} s",
+                                data_age=st.data_age)))
         if st.last_error:
-            parts.append(st.last_error)
-        self.status.showMessage("   |   ".join(parts))
+            parts.append((0, st.last_error))
+        self.status_label.set_parts(parts)
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt style)
         self.timer.stop()

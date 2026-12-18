@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from ..i18n import tr
-from ..report.counts import METEOR_KINDS, HourlyCounts
+from ..report.counts import METEOR_KINDS, MIN_COVERAGE, HourlyCounts
 
 
 def read_only_uri(path: str | Path) -> str:
@@ -37,10 +37,6 @@ def read_only_uri(path: str | Path) -> str:
 #: Longest period the page calculates.  A year of colorgramme is 366 rows -
 #: nobody reads more anyway, and the query stays short.
 MAX_DAYS = 400
-
-#: Below this share an hour counts as not observed.  Extrapolating an hourly
-#: rate from a few minutes produces outliers.
-MIN_COVERAGE = 0.2
 
 #: What can be downloaded, with file extension and content type.
 CHARTS = ("timeline", "days", "colorgramme", "distributions", "noise", "years",

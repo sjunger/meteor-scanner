@@ -246,8 +246,8 @@ def apply_args(cfg: Config, args: argparse.Namespace) -> None:
     # then searches for a long time in the wrong place.
     lat, lon = cfg.station.lat, cfg.station.lon
     if (lat is None) != (lon is None):
-        fehlt, da = ("lon", "lat") if lon is None else ("lat", "lon")
-        print((f"[station] {fehlt} is missing, only {da} is set - half a "
+        missing_key, given_key = ("lon", "lat") if lon is None else ("lat", "lon")
+        print((f"[station] {missing_key} is missing, only {given_key} is set - half a "
               "coordinate is not a position and is ignored. The report "
               "header then shows no coordinates, and aircraft matching "
               "does not inherit them."))
@@ -612,12 +612,12 @@ def run_make_app(cfg: Config, args) -> int:
     config = str(Path(args.config).resolve()) if Path(args.config).is_file() \
         else None
     extra = tuple(_passthrough(sys.argv[1:]))
-    bake = " ".join(t for t in (
+    beacon_text = " ".join(t for t in (
         cfg.station.beacon,
         f"{cfg.radio.signal_freq / 1e6:.3f}".replace(".", ",") + " MHz") if t)
     out = make_launcher(args.make_app, config=config,
-                        comment=f"Meteor scatter reception: {bake}"
-                                if bake else "Meteor scatter reception",
+                        comment=f"Meteor scatter reception: {beacon_text}"
+                                if beacon_text else "Meteor scatter reception",
                         url=getattr(cfg.station, "url", "") or "",
                         icon=cfg.ui.icon or None, extra=extra,
                         log=args.make_app_log, awake=args.make_app_awake)
@@ -719,8 +719,11 @@ def run_report(db_path: str, out_dir: str,
     """Write colorgramme and hourly rate export per month."""
     from pathlib import Path
 
+    import numpy as np
+
     from .report import (from_archive, load, monthly_filename, write_colorgram,
                          write_hourly, write_monthly)
+    from .report.counts import MIN_COVERAGE
 
     try:
         counts = load(db_path)
@@ -750,14 +753,23 @@ def run_report(db_path: str, out_dir: str,
         stem = f"{year:04d}-{month:02d}"
         png = write_colorgram(out / f"colorgramme_{stem}.png", part,
                               title=tr("Colorgramme {stem} - {total} "
-                                       "meteors", stem=stem, total=part.total))
+                                       "meteors", stem=stem, total=part.total),
+                              rates=True)
         dat = write_monthly(out / monthly_filename(year, month), part)
         csv = write_hourly(out / f"hourly_{stem}.csv", part)
-        best = int(part.matrix.max())
-        peak_hour = int(part.matrix.sum(axis=0).argmax())
+        # Only hours with enough observation, and by observing time: half an
+        # hour with 5 meteors is busier than a whole one with 6.
+        enough = part.coverage >= MIN_COVERAGE
+        seen = np.where(enough, part.coverage, 0.0)
+        count = np.where(enough, part.matrix, 0)
+        mean = count.sum() / max(seen.sum(), 1e-9)
+        best = float(np.nan_to_num(part.rates).max())
+        by_hour = count.sum(axis=0) / np.maximum(seen.sum(axis=0), 1e-9)
+        peak_hour = int(by_hour.argmax())
         observed = int(part.observed.sum())
         partial = int(((part.coverage > 0.05) & (part.coverage < 0.9)).sum())
-        print((f"  {stem}: {part.total} meteors, maximum {best}/h, "
+        print((f"  {stem}: {part.total} meteors, mean {mean:.1f}/h, "
+              f"maximum {best:.1f}/h, "
               f"busiest hour {peak_hour:02d} UTC, {observed} hours "
               f"observed ({partial} of them only partly)"))
         for path in (png, dat, csv):
@@ -912,14 +924,14 @@ def run_daily(cfg: Config, args) -> int:
     # Check color scheme and accent beforehand.  They are needed only at the
     # very end - a typo would otherwise drop out as an exception after
     # minutes of archive work, and the work would have been for nothing.
-    farbe = args.daily_theme or cfg.report.theme
-    akzent = args.daily_accent or cfg.report.accent
+    theme_name = args.daily_theme or cfg.report.theme
+    accent_name = args.daily_accent or cfg.report.accent
     try:
-        resolve(farbe, akzent)
-    except ValueError as fehler:
-        raise SystemExit(str(fehler)) from None
+        resolve(theme_name, accent_name)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
 
-    datenbank = events_db(cfg, args.daily)
+    database = events_db(cfg, args.daily)
 
     day = None
     if args.daily_date:
@@ -946,23 +958,23 @@ def run_daily(cfg: Config, args) -> int:
     # is recognized by its time span and skipped.
     if archive and not args.daily_no_noise and cfg.noise.enabled:
         try:
-            report_day = day or newest_day(datenbank)
+            report_day = day or newest_day(database)
         except (FileNotFoundError, ValueError):
             report_day = None
         if report_day is not None:
             start = datetime(report_day.year, report_day.month,
                              report_day.day, tzinfo=timezone.utc).timestamp()
             from .report.noise import scan_archive
-            added, hours = scan_archive(archive, datenbank, cfg.noise,
+            added, hours = scan_archive(archive, database, cfg.noise,
                                         t0=start, t1=start + 86400.0)
             if added:
                 print((f"Noise floor: added {added} sections from "
                       f"{hours/3600:.1f} h of archive"), flush=True)
 
     try:
-        report = collect_daily(datenbank, day, archive)
+        report = collect_daily(database, day, archive)
     except FileNotFoundError:
-        print(f"{datenbank} does not exist")
+        print(f"{database} does not exist")
         return 1
     except ValueError as exc:
         print(exc)
@@ -988,7 +1000,7 @@ def run_daily(cfg: Config, args) -> int:
                 max_shots=args.daily_shots, audio=not args.daily_no_audio,
                 plot3d_min_snr=plot3d_snr, plot3d_min_ms=plot3d_ms,
                 icon=cfg.ui.icon,
-                theme=farbe, accent=akzent,
+                theme=theme_name, accent=accent_name,
                 beacon=cfg.station.beacon,
                 signal_freq=cfg.radio.signal_freq)
 

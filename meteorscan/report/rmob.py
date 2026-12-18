@@ -24,7 +24,8 @@ def monthly_text(counts: HourlyCounts) -> str:
     """Days as rows, 24 hours as columns, semicolon as separator.
 
     As text, separate from writing: the web interface delivers the same file
-    without putting it on disk.
+    without putting it on disk.  These are the raw counts, not rates: a
+    submission should contain what was counted.
     """
     lines = ["Day;" + ";".join(HOURS)]
     for day, row in zip(counts.days, counts.matrix):
@@ -42,12 +43,16 @@ def write_hourly(path: Path, counts: HourlyCounts) -> Path:
     """One row per hour - a format for one's own evaluation.
 
     The column ``coverage`` says which share of the hour was recorded at
-    all.  Whoever compares rates has to normalize to it.
+    all, ``rate`` is the count normalized to it.  It stays empty where too
+    little was recorded for a rate - that is not the same as zero.
     """
-    lines = ["date;hour;count;coverage"]
-    for day, row, cov in zip(counts.days, counts.matrix, counts.coverage):
+    lines = ["date;hour;count;coverage;rate"]
+    for day, row, cov, rates in zip(counts.days, counts.matrix,
+                                    counts.coverage, counts.rates):
         for hour, value in enumerate(row):
             lines.append(f"{day.isoformat()};{hour:02d};{int(value)};"
-                         f"{cov[hour]:.3f}")
+                         f"{cov[hour]:.3f};"
+                         + ("" if rates[hour] != rates[hour]
+                            else f"{rates[hour]:.2f}"))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

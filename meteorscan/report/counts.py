@@ -11,6 +11,10 @@ import numpy as np
 #: What counts as a meteor.  Interference and aircraft stay out.
 METEOR_KINDS = ("underdense", "overdense", "head_echo")
 
+#: Below this share of an hour there is no hourly rate.  Extrapolating it
+#: from a few minutes produces outliers.
+MIN_COVERAGE = 0.2
+
 
 @dataclass
 class HourlyCounts:
@@ -32,6 +36,14 @@ class HourlyCounts:
     @property
     def observed(self) -> np.ndarray:
         return self.coverage > 0.05
+
+    @property
+    def rates(self) -> np.ndarray:
+        """Meteors per hour of observation; NaN where too little was seen."""
+        out = np.full(self.matrix.shape, np.nan)
+        enough = self.coverage >= MIN_COVERAGE
+        out[enough] = self.matrix[enough] / self.coverage[enough]
+        return out
 
     def with_coverage(self, table: dict) -> "HourlyCounts":
         """Take over the coverage from the archive."""

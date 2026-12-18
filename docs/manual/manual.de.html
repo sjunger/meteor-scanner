@@ -143,6 +143,7 @@ log = "scanner.log"</pre>
 <tr><td>{{ui:Load}}</td><td>Benötigte Rechenzeit. Sie muss deutlich unter 100&nbsp;% bleiben.</td></tr>
 <tr><td>{{ui:Blocks}}, {{ui:Rows}} (-0)</td><td>Verarbeitete Daten. Die Zahl in Klammern zählt Verluste und sollte 0 bleiben.</td></tr>
 <tr><td>{{ui:NO DATA}} &hellip; s</td><td>Der Empfänger ist stehen geblieben. Meteor-Scanner startet ihn selbst neu.</td></tr></table>
+<p>In einem schmalen Fenster entfallen weniger wichtige Angaben. Warnungen bleiben immer stehen, und der Tooltip zeigt alles.</p>
 <p>Zum Beenden schließen Sie einfach das Fenster. Archiv und Datenbank werden dann sauber geschlossen.</p>
 
 <h1 id="events">Ereignisse verstehen</h1>
@@ -258,7 +259,7 @@ log = "scanner.log"</pre>
 <figure><img src="img/colorgramme-de.jpg" alt=""><figcaption>Colorgramm: eine Zeile je Tag, ein Feld je Stunde.</figcaption></figure>
 <pre>.venv/bin/python -m meteorscan --config config.toml --report \
     --report-archive archive</pre>
-<p>Für jeden Monat entstehen das Colorgramm als Bild, eine Tabelle mit allen Stunden (CSV) und eine Datei für RMOB, die Sammlung von Radio-Meteorbeobachtungen auf rmob.org. RMOB veröffentlicht keine genaue Beschreibung seines Formats. Prüfen Sie die Datei deshalb vor einer Einreichung gegen die aktuellen Anforderungen.</p>
+<p>Für jeden Monat entstehen das Colorgramm als Bild, eine Tabelle mit allen Stunden (CSV) und eine Datei für RMOB, die Sammlung von Radio-Meteorbeobachtungen auf rmob.org. Das Colorgramm zeigt Meteore je Beobachtungsstunde, damit eine nur teilweise aufgezeichnete Stunde nicht zu schwach aussieht; grau heißt, dass weniger als 12 Minuten beobachtet wurden. Die CSV-Tabelle enthält die Anzahl und diese Rate, die RMOB-Datei nur die Anzahl. RMOB veröffentlicht keine genaue Beschreibung seines Formats. Prüfen Sie die Datei deshalb vor einer Einreichung gegen die aktuellen Anforderungen.</p>
 <h2>Ein Ereignis in drei Dimensionen</h2>
 <figure class="small"><img src="img/event3d-de.jpg" alt=""><figcaption>Das stärkste Echo von oben als Gebirge.</figcaption></figure>
 <pre>.venv/bin/python -m meteorscan --config config.toml --plot3d best \

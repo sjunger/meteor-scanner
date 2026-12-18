@@ -143,6 +143,7 @@ log = "scanner.log"</pre>
 <tr><td>Load</td><td>Computing time used. It must stay well below 100&nbsp;%.</td></tr>
 <tr><td>Blocks, Rows (-0)</td><td>Processed data. The number in brackets counts losses and should stay at 0.</td></tr>
 <tr><td>NO DATA for &hellip; s</td><td>The receiver has stalled. Meteor-Scanner restarts it by itself.</td></tr></table>
+<p>In a narrow window, less important entries are left out. Warnings always stay, and the tooltip shows everything.</p>
 <p>To quit, simply close the window. The archive and the database are then closed cleanly.</p>
 
 <h1 id="events">Understanding events</h1>
@@ -258,7 +259,7 @@ log = "scanner.log"</pre>
 <figure><img src="img/colorgramme-en.jpg" alt=""><figcaption>Colorgramme: one row per day, one cell per hour.</figcaption></figure>
 <pre>.venv/bin/python -m meteorscan --config config.toml --report \
     --report-archive archive</pre>
-<p>For each month, this creates the colorgramme as an image, a table with all hours (CSV) and a file for RMOB, the collection of radio meteor observations at rmob.org. RMOB does not publish an exact description of its format, so please check the file against the current requirements before you submit it.</p>
+<p>For each month, this creates the colorgramme as an image, a table with all hours (CSV) and a file for RMOB, the collection of radio meteor observations at rmob.org. The colorgramme shows meteors per hour of observation, so an hour recorded only in part does not look too weak; gray means less than 12 minutes were observed. The CSV table has both the count and this rate, the RMOB file only the count. RMOB does not publish an exact description of its format, so please check the file against the current requirements before you submit it.</p>
 <h2>One event in three dimensions</h2>
 <figure class="small"><img src="img/event3d-en.jpg" alt=""><figcaption>The strongest echo from above as a mountain range.</figcaption></figure>
 <pre>.venv/bin/python -m meteorscan --config config.toml --plot3d best \
