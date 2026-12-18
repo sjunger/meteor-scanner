@@ -763,4 +763,80 @@ TEXTS: dict[str, str] = {
         "Streupunkt {elevation:.0f} Grad hoch",
     "from {snr:.1f} dB":
         "ab {snr:.1f} dB",
+    "Quadrantids":
+        "Quadrantiden",
+    "Eta Aquariids":
+        "Eta-Aquariiden",
+    "Southern Delta Aquariids":
+        "Südliche Delta-Aquariiden",
+    "Perseids":
+        "Perseiden",
+    "Orionids":
+        "Orioniden",
+    "Geminids":
+        "Geminiden",
+    "Ursids":
+        "Ursiden",
+    "The comparison needs the position of the station ([station] lat "
+    "and lon).":
+        "Der Vergleich braucht den Standort der Station ([station] lat "
+        "und lon).",
+    "The comparison with a shower needs a period of at most {days} "
+    "days.":
+        "Der Vergleich mit einem Meteorstrom braucht einen Zeitraum "
+        "von höchstens {days} Tagen.",
+    "None of the showers in the list was near its maximum while the "
+    "station was observing.":
+        "Keiner der Ströme aus der Liste war in der Messzeit nahe an "
+        "seinem Maximum.",
+    "The {name} were active, but telling them from the background "
+    "takes at least {hours:.0f} h of observation and {meteors} "
+    "meteors. A longer period with quiet days before or after helps "
+    "most.":
+        "Die {name} waren aktiv, aber um sie vom Hintergrund zu "
+        "trennen, braucht es mindestens {hours:.0f} h Messzeit und "
+        "{meteors} Meteore. Am meisten hilft ein längerer Zeitraum mit "
+        "ruhigen Tagen davor oder danach.",
+    "The radiant of the {name} yields no echoes at this station.":
+        "Der Radiant der {name} liefert an dieser Station keine Echos.",
+    "Counted":
+        "Gezählt",
+    "Model: background + {name}":
+        "Modell: Hintergrund + {name}",
+    "Background alone":
+        "Nur Hintergrund",
+    "{name}: {share:.0f} ± {error:.0f} of {total} meteors, {span}":
+        "{name}: {share:.0f} ± {error:.0f} von {total} Meteoren, {span}",
+    "Time of day, mean of the {days} days with the shower active":
+        "Tageszeit, Mittel der {days} Tage mit aktivem Strom",
+    "<h2>Meteor shower</h2>":
+        "<h2>Meteorstrom</h2>",
+    "Meteor shower":
+        "Meteorstrom",
+    "The counts fit the {name}: about <b>{share:.0f} &plusmn; "
+    "{error:.0f} of {total} meteors</b> belong to them.":
+        "Die Zählung passt zu den {name}: Etwa <b>{share:.0f} &plusmn; "
+        "{error:.0f} von {total} Meteoren</b> gehören dazu.",
+    "The {name} do not stand out from the background here; the line "
+    "shows what the fit makes of them, not a detection.":
+        "Die {name} heben sich hier nicht vom Hintergrund ab; die "
+        "Linie zeigt, was die Anpassung daraus macht, keinen Nachweis.",
+    " Blue: counted, scaled to the full hour. Orange: what is expected "
+    "when the radiant stands where it does and a trail has to reflect "
+    "the beacon towards the station; dashed: the background without "
+    "the shower. Bottom: the same over the time of day, with the range "
+    "of pure chance. Only the strengths are fitted; maximum, radiant "
+    "and duration of the shower come from published lists. The "
+    "antennas are not in the model, so single hours may be off. Which "
+    "meteor belongs to the shower cannot be told.":
+        " Blau: gezählt, auf die volle Stunde hochgerechnet. Orange: "
+        "was zu erwarten ist, wenn der Radiant dort steht, wo er "
+        "steht, und eine Spur die Bake zur Station spiegeln muss; "
+        "gestrichelt: der Hintergrund ohne den Strom. Unten: dasselbe "
+        "über der Tageszeit, mit dem Bereich des reinen Zufalls. "
+        "Angepasst werden nur die Stärken; Maximum, Radiant und Dauer "
+        "des Stroms stammen aus veröffentlichten Listen. Die Antennen "
+        "stecken nicht im Modell, einzelne Stunden können daher "
+        "abweichen. Welcher Meteor zum Strom gehört, lässt sich nicht "
+        "sagen.",
 }

@@ -3339,6 +3339,71 @@ def test_sim_paths() -> bool:
     return ok
 
 
+def test_showers() -> bool:
+    """Radiant model: geometry, calendar, and a shower put in and found."""
+    from datetime import datetime, timezone
+
+    from .report import showers
+
+    ok = True
+    tx, rx = (47.348, 5.5151), (51.23, 6.79)
+    gem = next(s for s in showers.SHOWERS if s.code == "GEM")
+
+    # IMO calendar 2026: maximum on December 14 at 14 h UT.  Almanac:
+    # sidereal time in Greenwich on 2000-01-01 at 12 h UT is 280.46 deg.
+    when = datetime(2026, 12, 14, 14, tzinfo=timezone.utc).timestamp()
+    lon = float(showers.solar_longitude([when])[0])
+    ok &= _check("Solar longitude matches the published maximum",
+                 abs(lon - gem.peak) < 0.05, f"{lon:.2f} deg")
+    noon = datetime(2000, 1, 1, 12, tzinfo=timezone.utc).timestamp()
+    ok &= _check("Sidereal time",
+                 abs(float(showers.sidereal_angle([noon])[0]) - 280.4606)
+                 < 1e-3)
+
+    # No echo without a trail: the radiant must be up somewhere between.
+    # The Geminids sink to only 8 deg below the horizon here.
+    curve = np.array(showers.diurnal_curve(gem.ra, gem.dec, gem.population,
+                                           tx, rx))
+    theta = np.arange(len(curve)) * 360.0 / len(curve)
+    mid = showers._unit(49.35, 6.1)
+    height = np.array([mid @ showers._unit(gem.dec, gem.ra - a)
+                       for a in theta])
+    ok &= _check("No rate while the radiant is well below the horizon",
+                 (height < -0.13).any()
+                 and curve[height < -0.13].max() == 0.0
+                 and curve.max() == 1.0)
+    south = showers.diurnal_curve(0.0, -80.0, 2.5, tx, rx)
+    ok &= _check("A radiant that never rises yields nothing",
+                 max(south) == 0.0)
+
+    # Put a known shower into pure chance and take it out again.
+    rng = np.random.default_rng(11)
+    t = showers.hours(datetime(2026, 12, 11, tzinfo=timezone.utc), 8 * 24)
+    cover = np.ones(len(t))
+    cover[:17] = 0.0
+    used = cover > 0.2
+    stream = 14.0 * showers.expected(gem, t, tx, rx) * cover
+    y = rng.poisson(3.0 * cover + stream)
+    got = showers.fit(gem, t, y, cover, used, tx, rx)
+    ok &= _check("A shower put in is found again",
+                 got.clear and abs(got.share - stream.sum())
+                 < 3.0 * got.share_error,
+                 f"{got.share:.0f} +- {got.share_error:.0f}, "
+                 f"put in {stream.sum():.0f}")
+    ok &= _check("Background and shower add up to the counts",
+                 abs(((got.background + got.stream) * cover)[used].sum()
+                     - y.sum()) < 0.01 * y.sum())
+    false = sum(showers.fit(gem, t, rng.poisson(5.0 * cover), cover, used,
+                            tx, rx).clear for _ in range(40))
+    ok &= _check("Pure chance is not called a shower", false == 0,
+                 f"{false} of 40 runs")
+    summer = showers.hours(datetime(2026, 6, 25, tzinfo=timezone.utc), 72)
+    ok &= _check("The right shower is picked, or none",
+                 showers.strongest(t) is gem
+                 and showers.strongest(summer) is None)
+    return ok
+
+
 def test_restart_marks() -> bool:
     """The web page recognizes restarts by the words the pipeline prints."""
     from pathlib import Path
@@ -3441,6 +3506,7 @@ def run(seconds: float = 6.0) -> int:
                test_web(),
                test_language(),
                test_restart_marks(),
+               test_showers(),
                test_sim_paths()]
     ok = all(results)
     print("Ergebnis:", "alles gruen" if ok else "FEHLER")

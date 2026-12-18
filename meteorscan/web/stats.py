@@ -35,7 +35,14 @@ MIN_COVERAGE = 0.2
 
 #: Was sich herunterladen laesst, mit Dateiendung und Inhaltstyp.
 CHARTS = ("timeline", "days", "colorgramme", "distributions", "noise", "years",
-          "series", "rejected")
+          "series", "rejected", "shower")
+
+#: Comparison with a shower: longest period, fewest hours of observation
+#: and fewest meteors.  With less, background and shower cannot be told
+#: apart; beyond a month the background itself changes.
+SHOWER_MAX_DAYS = 31
+SHOWER_MIN_HOURS = 48.0
+SHOWER_MIN_METEORS = 50
 
 #: Was der Klassifikator aussortiert, in der Reihenfolge der Darstellung.
 REJECTED_KINDS = ("aircraft", "carrier", "noise")
@@ -577,6 +584,119 @@ def chart_colorgram(r: Range, theme, colormap: str = "viridis") -> bytes:
     return buf.getvalue()
 
 
+def shower_fit(r: Range, tx, rx):
+    """``(Fit, reason)`` - one of the two is ``None``."""
+    from ..report import showers
+
+    if tx is None or rx is None:
+        return None, tr("The comparison needs the position of the station "
+                        "([station] lat and lon).")
+    if r.window.days > SHOWER_MAX_DAYS:
+        return None, tr("The comparison with a shower needs a period of at "
+                        "most {days} days.", days=SHOWER_MAX_DAYS)
+    start = datetime.combine(r.first, datetime.min.time(), timezone.utc)
+    t = showers.hours(start, len(r.days) * 24)
+    used = r.observed.reshape(-1)
+    shower = showers.strongest(t[used])
+    if shower is None:
+        return None, tr("None of the showers in the list was near its "
+                        "maximum while the station was observing.")
+    if (r.hours_observed < SHOWER_MIN_HOURS
+            or r.total.sum() < SHOWER_MIN_METEORS):
+        return None, tr("The {name} were active, but telling them from the "
+                        "background takes at least {hours:.0f} h of "
+                        "observation and {meteors} meteors. A longer period "
+                        "with quiet days before or after helps most.",
+                        name=shower.name, hours=SHOWER_MIN_HOURS,
+                        meteors=SHOWER_MIN_METEORS)
+    fit = showers.fit(shower, t, r.total.reshape(-1), r.coverage.reshape(-1),
+                      used, tx, rx)
+    if fit is None:
+        return None, tr("The radiant of the {name} yields no echoes at this "
+                        "station.", name=shower.name)
+    return fit, None
+
+
+def chart_shower(r: Range, fit, theme) -> bytes:
+    """Counted rate against background plus shower.
+
+    Top over the whole period, bottom folded over the time of day.  Folded
+    are only days on which the shower reaches a quarter of its maximum -
+    quiet days would dilute exactly the curve that is to be seen.
+    """
+    from ..report import showers
+
+    fig = _figure(10.0, 6.6, theme)
+    top, low = fig.subplots(2, 1, gridspec_kw={"height_ratios": [1.15, 1]})
+    for ax in (top, low):
+        _style(ax, theme)
+    bars = UNDERDENSE_FILL[theme.dark]
+    start = datetime.combine(r.first, datetime.min.time(), timezone.utc)
+    n = len(r.days) * 24
+    edges = [start + timedelta(hours=h) for h in range(n)]
+    middle = [e + timedelta(minutes=30) for e in edges]
+    inside = r.window.mask.reshape(-1)
+    rate = r.rate().reshape(-1)
+    model = np.where(inside, fit.background + fit.stream, np.nan)
+    ground = np.where(inside, fit.background, np.nan)
+
+    top.bar(edges, np.nan_to_num(rate), width=1.0 / 24.0, align="edge",
+            color=bars, linewidth=0, zorder=2, label=tr("Counted"))
+    _shade_gaps(top, r, theme)
+    top.fill_between(middle, ground, model, color=theme.accent, alpha=0.3,
+                     linewidth=0, zorder=1)
+    top.plot(middle, model, color=theme.accent, linewidth=1.8, zorder=4,
+             label=tr("Model: background + {name}", name=fit.shower.name))
+    top.plot(middle, ground, color=theme.text, linewidth=1.2, zorder=4,
+             linestyle="--", label=tr("Background alone"))
+    high = max(1.0, float(np.nanmax(rate)), float(np.nanmax(model)))
+    top.set_ylim(0, high * 1.22)
+    top.set_ylabel(tr("Meteors per hour (scaled)"))
+    _time_axis(top, r)
+    top.set_title(tr("{name}: {share:.0f} ± {error:.0f} of {total} meteors, "
+                     "{span}", name=fit.shower.name, share=fit.share,
+                     error=fit.share_error, total=fit.total, span=_span(r)),
+                  fontsize=10)
+    _legend(top, theme, loc="upper left", ncols=4)
+
+    t = showers.hours(start, n)
+    activity = fit.shower.activity(showers.solar_longitude(t))
+    daily = activity.reshape(-1, 24).max(axis=1) >= 0.25
+    use = r.observed & daily[:, None]
+    cov = np.where(use, r.coverage, 0.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        seen = np.where(use, r.total, 0).sum(axis=0)
+        hours = cov.sum(axis=0)
+        mean = np.where(hours > 0, seen / hours, np.nan)
+        error = np.where(hours > 0, np.sqrt(np.maximum(seen, 1)) / hours,
+                         np.nan)
+        total = np.where(hours > 0, ((fit.background + fit.stream)
+                         .reshape(-1, 24) * cov).sum(axis=0) / hours, np.nan)
+        quiet = np.where(hours > 0, (fit.background.reshape(-1, 24)
+                         * cov).sum(axis=0) / hours, np.nan)
+    x = np.arange(24) + 0.5
+    low.bar(x, np.nan_to_num(mean), width=0.92, color=bars,
+            linewidth=0, zorder=2)
+    low.errorbar(x, mean, yerr=error, fmt="none", ecolor=theme.text,
+                 elinewidth=1.0, capsize=2.5, zorder=3)
+    low.fill_between(x, quiet, total, color=theme.accent, alpha=0.3,
+                     linewidth=0, zorder=1)
+    low.plot(x, total, color=theme.accent, linewidth=1.8, zorder=4)
+    low.plot(x, quiet, color=theme.text, linewidth=1.2, linestyle="--",
+             zorder=4)
+    low.set_xlim(0, 24)
+    low.set_xticks(np.arange(0, 25, 2))
+    peak = np.nanmax(np.concatenate([mean + error, total, [1.0]]))
+    low.set_ylim(0, float(peak) * 1.08)
+    low.set_xlabel(tr("Hour (UTC)"))
+    low.set_ylabel(tr("Meteors per hour (scaled)"))
+    low.set_title(tr("Time of day, mean of the {days} days with the shower "
+                     "active", days=int((use.any(axis=1)).sum())), fontsize=10)
+    fig.subplots_adjust(left=0.07, right=0.97, top=0.94, bottom=0.08,
+                        hspace=0.42)
+    return _save(fig)
+
+
 #: Ab hier steht die Dauer im Histogramm gesammelt in einem Balken.
 DURATION_LIMIT = 2.5
 
@@ -969,7 +1089,11 @@ class Charts:
     """
 
     def __init__(self, db_path: Path, archive_dir: Path, theme,
-                 colormap: str = "viridis", size: int = 24) -> None:
+                 colormap: str = "viridis", size: int = 24,
+                 tx: tuple[float, float] | None = None,
+                 rx: tuple[float, float] | None = None) -> None:
+        #: Latitude and longitude of beacon and station, for the showers.
+        self.tx, self.rx = tx, rx
         self.db_path = db_path
         self.archive_dir = archive_dir
         self.theme = theme
@@ -1086,6 +1210,11 @@ class Charts:
                     raise KeyError(name)
                 data = chart_rejected(rj, events(self.db_path, window),
                                       r, self.theme)
+            elif name == "shower":
+                fit, _ = shower_fit(r, self.tx, self.rx)
+                if fit is None:
+                    raise KeyError(name)
+                data = chart_shower(r, fit, self.theme)
             elif name == "noise":
                 series = noise_series(self.db_path, window)
                 if series is None:

@@ -35,7 +35,7 @@ from ..report.counts import METEOR_KINDS
 from ..report.theme import resolve as resolve_theme
 from .stats import (CHARTS, MAX_COMPARE, MAX_DAYS, MIN_COVERAGE, Charts,
                     Window, events, events_csv, kind_color, rejected,
-                    rejected_csv)
+                    rejected_csv, shower_fit)
 
 #: Nur diese Endungen werden ausgeliefert.  Der Ereignisordner enthaelt
 #: auch iq.npz mit fast einem Megabyte je Ereignis - das braucht im
@@ -763,7 +763,11 @@ class Pages:
         # das nicht, und zwei Saetze je Abruf zu zeichnen lohnt nicht.
         self.charts = Charts(station.db_path,
                              station.archive_dir or station.root / "archive",
-                             base, cfg.ui.colormap)
+                             base, cfg.ui.colormap,
+                             tx=(cfg.adsb.tx_lat, cfg.adsb.tx_lon),
+                             rx=None if None in (cfg.station.lat,
+                                                 cfg.station.lon)
+                             else (cfg.station.lat, cfg.station.lon))
         st = cfg.station
         self.name = st.name or ""
         freq = decimal(f"{cfg.radio.signal_freq / 1e6:.3f}") + " MHz"
@@ -1058,6 +1062,35 @@ class Pages:
                "download=\"meteor_rejected_{stem}.csv\">CSV</a>",
                utc=len(rj['utc']), chips=chips, since=since, q=q, stem=stem))
 
+    def _shower(self, r, figure) -> str:
+        """Counts against the radiant of a shower - or why there is none."""
+        fit, reason = shower_fit(r, self.charts.tx, self.charts.rx)
+        if fit is None:
+            return (tr("<h2>Meteor shower</h2>")
+                    + f'<p class="note">{_esc(reason)}</p>')
+        if fit.clear:
+            verdict = tr("The counts fit the {name}: about <b>{share:.0f} "
+                         "&plusmn; {error:.0f} of {total} meteors</b> "
+                         "belong to them.", name=fit.shower.name,
+                         share=fit.share, error=fit.share_error,
+                         total=fit.total)
+        else:
+            verdict = tr("The {name} do not stand out from the background "
+                         "here; the line shows what the fit makes of them, "
+                         "not a detection.", name=fit.shower.name)
+        return figure(
+            "shower", tr("Meteor shower"),
+            verdict + tr(" Blue: counted, scaled to the full hour. Orange: "
+                         "what is expected when the radiant stands where it "
+                         "does and a trail has to reflect the beacon towards "
+                         "the station; dashed: the background without the "
+                         "shower. Bottom: the same over the time of day, "
+                         "with the range of pure chance. Only the strengths "
+                         "are fitted; maximum, radiant and duration of the "
+                         "shower come from published lists. The antennas are "
+                         "not in the model, so single hours may be off. "
+                         "Which meteor belongs to the shower cannot be told."))
+
     def _compare(self, window: Window, figure) -> str:
         """Jahresvergleich - oder ein Satz, warum es (noch) keinen gibt."""
         head = tr("<h2>Year comparison</h2>")
@@ -1228,6 +1261,7 @@ class Pages:
                        "during a shower; when they lie flat at the very "
                        "bottom, there are almost only weak, short echoes "
                        "just above the threshold."))
+            body += self._shower(r, figure)
             body += self._rejected(window, figure)
             minutes = self.charts.noise_minutes(window)
             if minutes:

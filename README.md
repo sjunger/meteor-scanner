@@ -1247,6 +1247,15 @@ nicht, und ausser der Standardbibliothek braucht sie nichts.
   SNR mit den Meteoren blass dahinter, dazu eine CSV. Was unter der
   Ausloeseschwelle des Detektors (13 dB) bleibt, wird nie ein Ereignis und
   steht auch dort nicht.
+  **Meteorstrom** vergleicht die gezaehlten Raten mit dem, was ein bekannter
+  Strom an dieser Station liefern sollte: Eine Spur wird nur gehoert, wenn
+  sie die Bake zum Empfaenger spiegelt, und das haengt vom Stand des
+  Radianten ab (`report/showers.py`). Angepasst werden nur drei Staerken -
+  konstanter Hintergrund, Tagesgang der Sporadischen, Strom; Maximum,
+  Radiant und Dauer stammen aus dem IMO-Kalender 2026 und aus Jenniskens
+  1994. Antennendiagramme kennt das Modell nicht, einzelne Stunden koennen
+  daher abweichen. Braucht `[station] lat`/`lon`, mindestens 48 h Messzeit
+  und 50 Meteore, hoechstens 31 Tage.
   Der Jahresvergleich legt denselben Kalenderzeitraum (bis 366 Tage) aus
   allen Jahren mit Daten uebereinander - bis drei Tage als Stundenraten,
   darueber als Tagesraten, immer Meteore durch Messzeit; er erscheint, sobald
