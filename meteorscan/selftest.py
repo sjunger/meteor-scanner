@@ -211,7 +211,7 @@ def test_recorder() -> bool:
                       n_frames=6, kind="underdense",
                       trace=[(t0 + 5.0, -42.0, 25.0)])
         rec.submit(event)
-        # Aussortiertes: nur Kennzahlen in ``verworfen``, kein Ordner
+        # Aussortiertes: nur Kennzahlen in ``rejected``, kein Ordner
         from dataclasses import replace as _replace
         rec.submit(_replace(event, kind="carrier", t_start=t0 + 6.0,
                             t_end=t0 + 9.0))
@@ -239,11 +239,11 @@ def test_recorder() -> bool:
         db.close()
         ok &= _check("Datenbankeintrag angelegt", len(rows) == 1, str(rows))
         db = sqlite3.connect(Path(tmp) / "events.db")
-        gone = db.execute("SELECT kind, grund FROM verworfen ORDER BY t_start"
+        gone = db.execute("SELECT kind, reason FROM rejected ORDER BY t_start"
                           ).fetchall()
         db.close()
-        ok &= _check("Aussortiertes steht als Kennzahl in verworfen",
-                     gone == [("carrier", "klasse"), ("underdense", "snr")]
+        ok &= _check("Aussortiertes steht als Kennzahl in rejected",
+                     gone == [("carrier", "class"), ("underdense", "snr")]
                      and len(folders) == 1, str(gone))
 
         # Eine Flut von Stoertraegern darf den Speicher nicht fuellen: der
@@ -1050,7 +1050,7 @@ def test_report() -> bool:
                      f"{dat.name}, {png.name}, {csv.name}")
         rows = dat.read_text().strip().splitlines()
         ok &= _check("Monatsdatei hat Kopf, 31 Tage und Summe",
-                     len(rows) == 33 and rows[0].startswith("Tag;"),
+                     len(rows) == 33 and rows[0].startswith("Day;"),
                      f"{len(rows)} Zeilen")
     return ok
 
@@ -1382,7 +1382,7 @@ def test_daily_plot3d() -> bool:
                     plot3d_min_snr=16.0, plot3d_min_ms=0.0)
         html = out.read_text(encoding="utf-8")
         links = re.findall(
-            r'download="(raum_[^"]+)" href="data:image/png;base64,'
+            r'download="(spatial_[^"]+)" href="data:image/png;base64,'
             r'([A-Za-z0-9+/=]+)"', html)
         # Der Dateiname endet auf die Ereignisnummer aus der Datenbank -
         # daran laesst sich pruefen, *welche* Ereignisse eine bekommen haben,
@@ -1411,7 +1411,7 @@ def test_daily_plot3d() -> bool:
                          f"{len(imgs)} sichtbare Bilder im Bericht")
             ok &= _check("der Dateiname nennt Tag und Ereignis",
                          "2026-05-09" in links[0][0]
-                         and links[0][0].startswith("raum_"),
+                         and links[0][0].startswith("spatial_"),
                          links[0][0])
 
         # Zweiter Ausloeser: die Dauer, verknuepft als Oder.  Er muss
@@ -1420,7 +1420,7 @@ def test_daily_plot3d() -> bool:
         def _wuerfel(datei: str, **kw: float) -> set[int]:
             seite = write(root / datei, report, audio=False, **kw)
             return {int(n.rsplit("_", 1)[1].split(".")[0])
-                    for n in re.findall(r'download="(raum_[^"]+)"',
+                    for n in re.findall(r'download="(spatial_[^"]+)"',
                                         seite.read_text(encoding="utf-8"))}
 
         nach_id = {r.id: r for r in report.meteors}
@@ -1461,7 +1461,7 @@ def test_daily_plot3d() -> bool:
         aus = write(root / "aus.html", report, audio=False,
                     plot3d_min_snr=0.0, plot3d_min_ms=0.0)
         ok &= _check("erst mit 0 bei beiden entfaellt die raeumliche Ansicht",
-                     "raum_" not in aus.read_text(encoding="utf-8"),
+                     "spatial_" not in aus.read_text(encoding="utf-8"),
                      f"{aus.stat().st_size/1024:.0f} kB statt "
                      f"{out.stat().st_size/1024:.0f} kB")
 
@@ -1470,7 +1470,7 @@ def test_daily_plot3d() -> bool:
         leer = write(root / "ohne.html", ohne, audio=False,
                      plot3d_min_snr=16.0, plot3d_min_ms=1000.0)
         ok &= _check("ohne Archiv bleibt die Galerie ohne Symbol",
-                     "raum_" not in leer.read_text(encoding="utf-8"),
+                     "spatial_" not in leer.read_text(encoding="utf-8"),
                      "die Daten dafuer stehen nur im Archiv")
     return ok
 
@@ -1985,10 +1985,10 @@ def test_theme() -> bool:
                  and resolve("light", "orange")[0].accent == "#b85000",
                  "vorhandene Berichte sehen beim Neuerzeugen gleich aus")
     ok &= _check("Englische Schreibweisen werden angenommen",
-                 accent_name("blue") == "blau"
-                 and accent_name("GREY") == "grau"
-                 and accent_name("Violett") == "violett",
-                 "blue -> blau, GREY -> grau")
+                 accent_name("blau") == "blue"
+                 and accent_name("GREY") == "gray"
+                 and accent_name("Violett") == "violet",
+                 "blau -> blue, GREY -> gray")
     ok &= _check("Unbekannte Farbe wird abgewiesen",
                  _raises(lambda: accent_name("neon"), ValueError),
                  "statt still auf Orange zurueckzufallen")
@@ -2047,7 +2047,7 @@ def test_theme() -> bool:
         # laufen.  Das Noise-Diagramm bekam ihn zuerst nicht: es leitete
         # seine Palette aus einem blossen Hell/Dunkel-Schalter ab.
         blau = write(root / "blau.html", report, StationConfig(),
-                     audio=False, theme="dark", accent="blau")
+                     audio=False, theme="dark", accent="blue")
         btext = blau.read_text(encoding="utf-8")
         ok &= _check("Der Akzent steht im Stilblatt",
                      "--accent: #429eff;" in btext
@@ -2289,7 +2289,7 @@ def test_icon() -> bool:
                 (["--make-app", ".", "--offset", "-2000", "--no-detect"],
                  ["--offset", "-2000", "--no-detect"]),
             "Protokoll und Wachhalter steuern nur das Bauen":
-                (["--make-app", ".", "--make-app-log", "nacht.log",
+                (["--make-app", ".", "--make-app-log", "scanner.log",
                   "--make-app-awake", "--source", "rtl"],
                  ["--source", "rtl"]),
         }
@@ -2311,19 +2311,19 @@ def test_icon() -> bool:
         # Kennung binden, dann exec - nur so gilt die Sperre fuer den
         # Scanner und nicht fuer eine Shell, die es laengst nicht mehr gibt.
         app3 = make_app(root / "nacht", config="/pfad/c.toml", workdir=root,
-                        python="/irgendwo/python", log="nacht.log", awake=True,
+                        python="/irgendwo/python", log="scanner.log", awake=True,
                         extra=("--source", "rtl"))
         script3 = (app3 / "Contents" / "MacOS" / "meteor-scanner").read_text()
         rows = [line for line in script3.splitlines()
                 if line and not line.startswith("#")]
-        log_path = f"{root.resolve()}/nacht.log"
+        log_path = f"{root.resolve()}/scanner.log"
         ok &= _check("Protokoll wird angehaengt, mit Trennzeile je Start",
                      f"printf" in rows[1] and log_path in rows[1]
                      and rows[2] == f"exec >> {log_path} 2>&1",
                      "printf-Marke und exec-Umleitung vor dem Start")
         ok &= _check("Ein relativer Protokollpfad wird absolut gemacht",
                      script3.count(log_path) == 2
-                     and " nacht.log" not in script3.replace(log_path, ""),
+                     and " scanner.log" not in script3.replace(log_path, ""),
                      f"{log_path}")
         ok &= _check("Wachhalter haengt an der eigenen Prozesskennung",
                      rows[3] == "caffeinate -is -w $$ &"
@@ -2978,8 +2978,8 @@ def test_web() -> bool:
         current.write_bytes(bytes(1000))
         report_dir = root / "report"
         report_dir.mkdir()
-        (report_dir / "tagesbericht_2026-08-24.html").write_text("<p>alt</p>")
-        (root / "nacht.log").write_text(
+        (report_dir / "daily_2026-08-24.html").write_text("<p>alt</p>")
+        (root / "scanner.log").write_text(
             "\n===== 2026-08-24 =====\n[watchdog] Quelle wird neu gestartet\n"
             "\n===== heute =====\nRTL-SDR #0 laeuft\n")
 
@@ -3030,7 +3030,7 @@ def test_web() -> bool:
             ok &= _check("Startseite oeffnet Bilder in der Grossansicht",
                          b'id="lightbox"' in page and b"lb-next" in page
                          and b"js-info" in page and b"facts-table" in page
-                         and b'<audio preload="none" src="/datei/' in page
+                         and b'<audio preload="none" src="/file/' in page
                          and b"js-wav" in page and b"lb-wav" in page,
                          "wie im Tagesbericht")
             ok &= _check("Startseite zeigt nur die letzten 24 Stunden",
@@ -3041,7 +3041,7 @@ def test_web() -> bool:
                          and all(e["kind"] != "aircraft"
                                  for e in station.events()),
                          "dieselbe Auswahl wie im Tagesbericht")
-            code, _, page = get(f"/tag/{day}")
+            code, _, page = get(f"/day/{day}")
             # Die Kachel "Aussortiert" oben nennt das Flugzeug zu Recht;
             # geprueft wird nur der Abschnitt zwischen den Ueberschriften.
             gallery, _, rest = (page.partition(b"<h2>Meteors</h2>")[2]
@@ -3056,32 +3056,32 @@ def test_web() -> bool:
             code, _, data = get("/status.json")
             ok &= _check("Status als JSON",
                          code == 200 and "live" in json.loads(data))
-            rel = f"/datei/events/{day}/120000_000/audio.wav"
+            rel = f"/file/events/{day}/120000_000/audio.wav"
             code, hdr, data = get(rel, {"Range": "bytes=10-19"})
             ok &= _check("Audio mit Byte-Bereich (fuer Safari)",
                          code == 206 and data == wav[10:20]
                          and hdr.get("Content-Range") ==
                          f"bytes 10-19/{len(wav)}", f"HTTP {code}")
             blocked = [get(p)[0] for p in (
-                "/datei/config.toml", "/datei/events/../config.toml",
-                "/datei/events/%2e%2e/config.toml",
-                f"/datei/events/{day}/120000_000/iq.npz",
-                "/datei/events/events.db")]
+                "/file/config.toml", "/file/events/../config.toml",
+                "/file/events/%2e%2e/config.toml",
+                f"/file/events/{day}/120000_000/iq.npz",
+                "/file/events/events.db")]
             ok &= _check("Konfiguration, Rohdaten und Datenbank bleiben zu",
                          blocked == [404] * 5, f"{blocked}")
-            code, _, _ = get("/berichte", method="POST", body="tag=heute",
+            code, _, _ = get("/reports", method="POST", body="day=today",
                              headers={"Content-Type":
                                       "application/x-www-form-urlencoded"})
             ok &= _check("Bericht nur vom eigenen Formular", code == 403,
                          "ohne Origin abgewiesen")
-            code, _, _ = get("/berichte", method="POST", body="tag=heute",
+            code, _, _ = get("/reports", method="POST", body="day=today",
                              headers={"Origin": "http://boese.example",
                                       "Content-Type":
                                       "application/x-www-form-urlencoded"})
             ok &= _check("Fremde Seite darf keinen Bericht anstossen",
                          code == 403)
-            code, _, page = get("/berichte", method="POST",
-                                body="tag=&tag=2026-08-24",
+            code, _, page = get("/reports", method="POST",
+                                body="day=&day=2026-08-24",
                                 headers={"Origin": f"http://127.0.0.1:{port}",
                                          "Host": f"127.0.0.1:{port}",
                                          "Content-Type":
@@ -3100,13 +3100,13 @@ def test_web() -> bool:
             # Das Archiv im Testprojekt ist eine kaputte Datei ohne
             # Begleitdatei - die Seite muss trotzdem stehen.
             von = (now - timedelta(days=2)).date().isoformat()
-            q = f"?von={von}&bis={day}"
-            code, _, page = get("/statistik" + q)
+            q = f"?start={von}&end={day}"
+            code, _, page = get("/statistics" + q)
             ok &= _check("Statistik-Seite steht",
-                         code == 200 and b'href="/statistik"' in page
-                         and b"verlauf.png" in page
-                         and b"colorgramm.png" in page
-                         and b"tage.png" in page, f"HTTP {code}")
+                         code == 200 and b'href="/statistics"' in page
+                         and b"timeline.png" in page
+                         and b"colorgramme.png" in page
+                         and b"days.png" in page, f"HTTP {code}")
             from .web.stats import Window
             r = station_pages_charts(server).range(Window(
                 date.fromisoformat(von), date.fromisoformat(day)))
@@ -3115,25 +3115,25 @@ def test_web() -> bool:
             ok &= _check("Statistik zaehlt nur Meteore",
                          int(r.total.sum()) == want,
                          f"{int(r.total.sum())} von {want}, ohne Flugzeug")
-            pngs = [get(f"/statistik/{n}.png" + q) for n in
-                    ("verlauf", "tage", "colorgramm", "verteilung")]
+            pngs = [get(f"/statistics/{n}.png" + q) for n in
+                    ("timeline", "days", "colorgramme", "distributions")]
             ok &= _check("Statistik-Diagramme sind PNG",
                          all(c == 200 and d[:4] == b"\x89PNG"
                              for c, _, d in pngs),
                          ", ".join(f"{len(d) // 1000} kB" for _, _, d in pngs))
-            code, head, data = get("/statistik/tage.png" + q + "&dl=1")
+            code, head, data = get("/statistics/days.png" + q + "&dl=1")
             ok &= _check("Diagramm laesst sich herunterladen",
                          "attachment" in head.get("Content-Disposition", ""),
                          head.get("Content-Disposition", ""))
-            code, head, data = get("/statistik/stunden.csv" + q)
+            code, head, data = get("/statistics/hours.csv" + q)
             lines = data.decode().splitlines()
             ok &= _check("Stundentabelle als CSV",
                          code == 200 and len(lines) == 1 + 3 * 24
-                         and lines[0].startswith("datum;stunde_utc;")
+                         and lines[0].startswith("date;hour_utc;")
                          and "attachment" in head.get("Content-Disposition",
                                                       ""),
                          f"{len(lines) - 1} Stunden")
-            code, head, data = get("/statistik/ereignisse.csv" + q)
+            code, head, data = get("/statistics/events.csv" + q)
             lines = data.decode().splitlines()
             ok &= _check("Ereignisliste als CSV",
                          code == 200 and len(lines) == 1 + want
@@ -3141,48 +3141,48 @@ def test_web() -> bool:
                          f"{len(lines) - 1} Meteore, ohne Flugzeug")
             # Das Testprojekt hat keine Rauschreihe: dann kein Bild, aber
             # ein Satz statt eines kaputten Rahmens.
-            code, _, _ = get("/statistik/rauschen.png" + q)
+            code, _, _ = get("/statistics/noise.png" + q)
             ok &= _check("Ohne Rauschreihe kein Rauschbild",
                          code == 404 and b"No noise series" in page,
                          f"HTTP {code}")
             # Aussortiert: leere Tabelle, gefuellte Tabelle, keine Tabelle
             ok &= _check("Ohne Aussortiertes ein Satz",
                          b"Nothing was rejected" in page
-                         and get("/statistik/verworfen.png" + q)[0] == 404)
+                         and get("/statistics/rejected.png" + q)[0] == 404)
             db = sqlite3.connect(events / "events.db")
             stamp = now - timedelta(hours=1)
             db.execute(
-                "INSERT INTO verworfen (utc, t_start, duration, kind,"
+                "INSERT INTO rejected (utc, t_start, duration, kind,"
                 " peak_snr_db, peak_freq, f_min, f_max, doppler_slope,"
-                " bandwidth_hz, n_frames, grund) VALUES"
+                " bandwidth_hz, n_frames, reason) VALUES"
                 " (?,?,?,?,?,?,?,?,?,?,?,?)",
                 (stamp.isoformat(), stamp.timestamp(), 60.0, "aircraft",
-                 22.0, 120.0, 100.0, 140.0, -2.0, 3.0, 700, "klasse"))
+                 22.0, 120.0, 100.0, 140.0, -2.0, 3.0, 700, "class"))
             db.commit()
             db.close()
-            code, _, page2 = get("/statistik" + q)
-            c_img, _, img_ = get("/statistik/verworfen.png" + q)
-            c_csv, _, csv_ = get("/statistik/verworfen.csv" + q)
+            code, _, page2 = get("/statistics" + q)
+            c_img, _, img_ = get("/statistics/rejected.png" + q)
+            c_csv, _, csv_ = get("/statistics/rejected.csv" + q)
             ok &= _check("Aussortiertes mit Diagramm und CSV",
                          b"1 rejected" in page2 and c_img == 200
                          and img_[:4] == b"\x89PNG"
                          and len(csv_.decode().splitlines()) == 2,
                          f"HTTP {c_img}, {c_csv}")
-            c_z, _, img_z = get("/statistik/zeitreihe.png" + q)
+            c_z, _, img_z = get("/statistics/series.png" + q)
             ok &= _check("SNR und Dauer als Zeitreihe",
                          c_z == 200 and img_z[:4] == b"\x89PNG"
-                         and b"zeitreihe.png" in page2, f"HTTP {c_z}")
+                         and b"series.png" in page2, f"HTTP {c_z}")
             db = sqlite3.connect(events / "events.db")
-            db.execute("DROP TABLE verworfen")
+            db.execute("DROP TABLE rejected")
             db.commit()
             db.close()
-            _, _, page3 = get("/statistik" + q)
+            _, _, page3 = get("/statistics" + q)
             ok &= _check("Alter Scanner ohne Tabelle: Hinweis statt Fehler",
                          b"at its next start" in page3)
 
             # Jahresvergleich: mit nur einem Jahr ein Satz statt eines
             # Diagramms mit einer Linie; mit zweien ein echtes Bild.
-            code, _, _ = get("/statistik/jahre.png" + q)
+            code, _, _ = get("/statistics/years.png" + q)
             ok &= _check("Jahresvergleich wartet aufs zweite Jahr",
                          code == 404 and b"is so far available from" in page,
                          f"HTTP {code}")
@@ -3198,7 +3198,7 @@ def test_web() -> bool:
                          == date(2025, 2, 28),
                          "29.02. wird im Gemeinjahr zum 28.02.")
             monat = day[:7]
-            code, head, data = get(f"/statistik/rmob.txt?monat={monat}")
+            code, head, data = get(f"/statistics/rmob.txt?month={monat}")
             rows_ = data.decode().splitlines()
             y_, m_ = int(monat[:4]), int(monat[5:])
             tage = (date(y_ + m_ // 12, m_ % 12 + 1, 1)
@@ -3209,10 +3209,10 @@ def test_web() -> bool:
                          head.get("Content-Disposition", "")
                          and b"RMOB monthly file" in page,
                          f"{tage} Tage plus Kopf und Summe")
-            code, _, _ = get("/statistik/rmob.txt?monat=2026-13")
+            code, _, _ = get("/statistics/rmob.txt?month=2026-13")
             ok &= _check("Unsinniger Monat wird abgewiesen", code == 404)
-            code, _, _ = get("/statistik/../config.toml")
-            code2, _, _ = get("/statistik/geheim.png")
+            code, _, _ = get("/statistics/../config.toml")
+            code2, _, _ = get("/statistics/geheim.png")
             ok &= _check("Statistik liefert nur ihre Diagramme",
                          code == 404 and code2 == 404, f"{code}, {code2}")
             from .web.server import MAX_DAYS, stats_range
@@ -3220,9 +3220,9 @@ def test_web() -> bool:
                 w, n = stats_range({k: [v] for k, v in kw.items()})
                 return w.first, w.last, n
 
-            a, b, n = span_of(von="2026-12-10", bis="2026-12-01")
-            c, d, m = span_of(von="2020-01-01", bis="2026-12-01")
-            e, f, k = span_of(von="quatsch")
+            a, b, n = span_of(start="2026-12-10", end="2026-12-01")
+            c, d, m = span_of(start="2020-01-01", end="2026-12-01")
+            e, f, k = span_of(start="quatsch")
 
             # Uhrzeit: volle Stunden, Nacht ueber Mitternacht, und was
             # nicht aufgeht, wird mit Hinweis zurechtgerueckt.
@@ -3230,16 +3230,16 @@ def test_web() -> bool:
                 w, n = stats_range({k: [v] for k, v in kw.items()})
                 return (f"{w.start:%d.%H}-{w.end:%d.%H}", w.hours, bool(n))
 
-            D = dict(von="2026-12-13", bis="2026-12-14")
-            E = dict(von="2026-12-13", bis="2026-12-13")
-            got = [hours_of(**D), hours_of(**D, vonh="18", bish="6"),
-                   hours_of(**D, vonh="24", bish="24"),
-                   hours_of(**D, vonh="3", bish="0"),
-                   hours_of(**E, vonh="18", bish="6"),
-                   hours_of(**E, vonh="7", bish="7"),
-                   hours_of(**D, vonh="99"),
-                   hours_of(von="2026-12-14", bis="2026-12-13",
-                            vonh="6", bish="18")]
+            D = dict(start="2026-12-13", end="2026-12-14")
+            E = dict(start="2026-12-13", end="2026-12-13")
+            got = [hours_of(**D), hours_of(**D, start_hour="18", end_hour="6"),
+                   hours_of(**D, start_hour="24", end_hour="24"),
+                   hours_of(**D, start_hour="3", end_hour="0"),
+                   hours_of(**E, start_hour="18", end_hour="6"),
+                   hours_of(**E, start_hour="7", end_hour="7"),
+                   hours_of(**D, start_hour="99"),
+                   hours_of(start="2026-12-14", end="2026-12-13",
+                            start_hour="6", end_hour="18")]
             want = [("13.00-15.00", 48, False), ("13.18-14.06", 12, False),
                     ("14.00-15.00", 24, False), ("13.03-14.00", 21, False),
                     ("13.06-13.18", 12, True), ("13.07-13.08", 1, True),
@@ -3259,11 +3259,11 @@ def test_web() -> bool:
             n_r = [int(charts.range(p).total.sum()) for p in parts]
             n_e = [len(events(charts.db_path, p)["utc"]) for p in parts]
             qh = "?" + parts[0].query
-            code, _, pageh = get("/statistik" + qh)
-            _, head, data = get("/statistik/stunden.csv" + qh)
-            pics = [get(f"/statistik/{c}.png" + qh)[2][:4] for c in
-                    ("verlauf", "tage", "colorgramm", "verteilung",
-                     "zeitreihe")]
+            code, _, pageh = get("/statistics" + qh)
+            _, head, data = get("/statistics/hours.csv" + qh)
+            pics = [get(f"/statistics/{c}.png" + qh)[2][:4] for c in
+                    ("timeline", "days", "colorgramme", "distributions",
+                     "series")]
             ok &= _check("Uhrzeit gilt fuer Zahlen, Diagramme und CSV",
                          code == 200 and n_r == n_e
                          and sum(n_r) == int(full.total.sum())
@@ -3271,7 +3271,7 @@ def test_web() -> bool:
                          and len(data.decode().strip().splitlines())
                          == parts[0].hours + 1
                          and set(pics) == {b"\x89PNG"}
-                         and b'name="vonh"' in pageh
+                         and b'name="start_hour"' in pageh
                          and parts[0].query.replace("&", "&amp;").encode()
                          in pageh,
                          f"{n_r} von {int(full.total.sum())} Meteoren")

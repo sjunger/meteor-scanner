@@ -89,7 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "last day with events)"))
     p.add_argument("--daily-out", metavar="FILE",
                    help=("target file for --daily (default: "
-                        "<report-out>/tagesbericht_<date>.html)"))
+                        "<report-out>/daily_<date>.html)"))
     p.add_argument("--daily-shots", type=int, default=0, metavar="N",
                    help=("maximum number of embedded screenshots; the "
                         "strongest stay (default: 0 = all)"))
@@ -748,11 +748,11 @@ def run_report(db_path: str, out_dir: str,
     for year, month in counts.months():
         part = counts.month_slice(year, month)
         stem = f"{year:04d}-{month:02d}"
-        png = write_colorgram(out / f"colorgramm_{stem}.png", part,
+        png = write_colorgram(out / f"colorgramme_{stem}.png", part,
                               title=tr("Colorgramme {stem} - {total} "
                                        "meteors", stem=stem, total=part.total))
         dat = write_monthly(out / monthly_filename(year, month), part)
-        csv = write_hourly(out / f"stundenraten_{stem}.csv", part)
+        csv = write_hourly(out / f"hourly_{stem}.csv", part)
         best = int(part.matrix.max())
         peak_hour = int(part.matrix.sum(axis=0).argmax())
         observed = int(part.observed.sum())
@@ -975,7 +975,7 @@ def run_daily(cfg: Config, args) -> int:
     if args.daily_out:
         out = Path(args.daily_out)
     else:
-        out = Path(args.report_out) / f"tagesbericht_{report.day.isoformat()}.html"
+        out = Path(args.report_out) / f"daily_{report.day.isoformat()}.html"
 
     plot3d_snr = (args.daily_3d_snr if args.daily_3d_snr is not None
                   else cfg.report.plot3d_min_snr)
@@ -1169,7 +1169,7 @@ def run_headless(pipeline: Pipeline, heading: str | None = None) -> int:
 
     # Ohne flush landet die Ausgabe im 8-kB-Puffer, sobald sie nicht auf ein
     # Terminal, sondern in eine Datei oder Pipe geht - bei einem Nachtlauf mit
-    # "> nacht.log" bliebe die Datei stundenlang leer, und bei einem harten
+    # "> scanner.log" bliebe die Datei stundenlang leer, und bei einem harten
     # Abbruch waere der Puffer verloren.
     print(pipeline.describe(), flush=True)
     if heading:

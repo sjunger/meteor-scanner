@@ -40,7 +40,7 @@ pre_roll   = 3.0              # Vorlauf vor dem Trigger
 post_roll  = 5.0
 min_snr    = 13.0
 skip_kinds = ["aircraft", "carrier"]
-log_skipped = true            # Aussortiertes als Kennzahlen in die Tabelle verworfen
+log_skipped = true            # Aussortiertes als Kennzahlen in die Tabelle rejected
 audio_tone = 800.0            # Tonhoehe im WAV
 iq_ring    = 60.0
 
@@ -146,7 +146,7 @@ accent         = "orange"
 host         = "0.0.0.0"      # "127.0.0.1" = nur von diesem Rechner aus
 port         = 8143
 lan_only     = true           # nur Absender aus privaten Netzen
-log          = "nacht.log"    # Protokoll des Startobjekts
+log          = "scanner.log"  # Protokoll des Startobjekts
 reports      = "report"
 recent       = 30             # Ereignisse auf der Statusseite
 daily_at     = "00:15"        # Bericht des Vortags ab dieser UTC-Zeit; "" = aus

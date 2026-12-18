@@ -1490,7 +1490,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
             # es gibt kein <img>, aus dem sich die Adresse holen liesse.
             if row.id in spatial:
                 tools.append(
-                    f'<a class="tool" download="raum_{name.rsplit(".", 1)[0]}'
+                    f'<a class="tool" download="spatial_{name.rsplit(".", 1)[0]}'
                     f'.png" href="data:image/png;base64,{spatial[row.id]}" '
                     f'title="{tr("Download spatial view (PNG)")}" '
                     f'aria-label="{tr("Spatial view")}">{ICON_CUBE}</a>')

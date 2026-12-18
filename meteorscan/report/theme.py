@@ -177,21 +177,20 @@ THEMES = {"dark": DARK, "light": LIGHT}
 #: Lesbarkeit.
 ACCENTS: dict[str, tuple[str, str]] = {
     "orange":  ("#ff7300", "#b85000"),
-    "blau":    ("#429eff", "#046ede"),
-    "gruen":   ("#04b55c", "#038242"),
-    "rot":     ("#ff6e63", "#e01304"),
+    "blue":    ("#429eff", "#046ede"),
+    "green":   ("#04b55c", "#038242"),
+    "red":     ("#ff6e63", "#e01304"),
     "magenta": ("#ff5cc3", "#d60489"),
     "cyan":    ("#04acc9", "#037c91"),
-    "violett": ("#be7dff", "#962eff"),
-    "grau":    ("#949db0", "#69707d"),
+    "violet":  ("#be7dff", "#962eff"),
+    "gray":    ("#949db0", "#69707d"),
 }
 
-#: Englische Schreibweisen daneben - die Betriebsarten heissen ``dark`` und
-#: ``light``, da soll ``accent = "blue"`` nicht am Namen scheitern.
+#: German names next to the English ones: configurations from before the
+#: translation stay valid.
 ACCENT_ALIASES = {
-    "blue": "blau", "green": "gruen", "gruen": "gruen", "grün": "gruen",
-    "red": "rot", "violet": "violett", "purple": "violett",
-    "grey": "grau", "gray": "grau",
+    "blau": "blue", "gruen": "green", "gr\u00fcn": "green", "rot": "red",
+    "violett": "violet", "purple": "violet", "grau": "gray", "grey": "gray",
 }
 
 

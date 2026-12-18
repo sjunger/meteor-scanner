@@ -352,7 +352,7 @@ gestoerten 0.61 bis 0.78 % - die Trennung ist sauber.
 Die Klasse heisst `noise`, steht in `skip_kinds` und zaehlt nicht als Meteor.
 Was `skip_kinds` aussortiert (und was unter `min_snr` bleibt), schreibt der
 Recorder mit `log_skipped = true` (Vorgabe) trotzdem als Kennzahlen in die
-Tabelle `verworfen` derselben Datenbank: Zeit, Klasse, SNR, Dauer, Frequenz,
+Tabelle `rejected` derselben Datenbank: Zeit, Klasse, SNR, Dauer, Frequenz,
 Drift, Bandbreite, Grund (`klasse` oder `snr`), ohne Bild, Ton und IQ. Das
 kostet ein paar hundert Byte je Ereignis. Geschrieben wird gesammelt im
 Schreib-Thread aus einem eigenen, auf 5000 Eintraege begrenzten Puffer - eine
@@ -798,9 +798,9 @@ Je Monat entstehen drei Dateien:
 
 | Datei | Inhalt |
 | --- | --- |
-| `colorgramm_JJJJ-MM.png` | Stunden waagerecht, Tage senkrecht, Farbe = Anzahl |
+| `colorgramme_JJJJ-MM.png` | Stunden waagerecht, Tage senkrecht, Farbe = Anzahl |
 | `RMOB<MM><JJJJ>.TXT` | Tage als Zeilen, 24 Stunden als Spalten, Semikolon |
-| `stundenraten_JJJJ-MM.csv` | eine Zeile je Stunde plus Abdeckung |
+| `hourly_JJJJ-MM.csv` | eine Zeile je Stunde plus Abdeckung |
 
 Gezaehlt werden nur `underdense`, `overdense` und `head_echo` - Stoerlinien und
 Flugzeuge bleiben draussen.
@@ -818,7 +818,7 @@ Zwei Dinge, die leicht falsch laufen:
   eingeschlossen, weil im Archiv je Zeile ein Zeitstempel steht. Ohne die
   Angabe faellt der Bericht auf die grobe Annahme zurueck, dass an Tagen mit
   Ereignissen durchgehend beobachtet wurde.
-- **Angebrochene Stunden verzerren Raten.** `stundenraten_*.csv` hat deshalb
+- **Angebrochene Stunden verzerren Raten.** `hourly_*.csv` hat deshalb
   eine Spalte `abdeckung` von 0 bis 1; wer Raten vergleicht, muss darauf
   normieren. Die Zaehlwerte selbst bleiben roh, wie es die Monatsdatei
   erwartet.
@@ -838,7 +838,7 @@ pruefen.**
     --report-archive archive
 ```
 
-Schreibt `report/tagesbericht_JJJJ-MM-TT.html`: Kennzahlen, Tagesverlauf,
+Schreibt `report/daily_JJJJ-MM-TT.html`: Kennzahlen, Tagesverlauf,
 Colorgramm des Monats mit hervorgehobenem Tag, Dauer-gegen-SNR-Diagramm,
 Klassenuebersicht, alle Screenshots und eine Ereignistabelle. Ohne
 `--daily-date` wird der letzte Tag mit Ereignissen genommen; erlaubt sind
@@ -1243,7 +1243,7 @@ nicht, und ausser der Standardbibliothek braucht sie nichts.
   Zeitabschnitt - eine Stunde bis eine Woche, je nach Laenge des Zeitraums,
   ab 5 Meteoren -, die einzelnen Meteore als Punkte dahinter. Unter **Aussortiert**
   stehen Flugzeuge, Stoertraeger und Breitbandstoerungen aus der Tabelle
-  `verworfen`: Verlauf je Stunde, Summe ueber die Tageszeit und Dauer gegen
+  `rejected`: Verlauf je Stunde, Summe ueber die Tageszeit und Dauer gegen
   SNR mit den Meteoren blass dahinter, dazu eine CSV. Was unter der
   Ausloeseschwelle des Detektors (13 dB) bleibt, wird nie ein Ereignis und
   steht auch dort nicht.
@@ -1316,7 +1316,7 @@ anstossen, nicht von einer fremden Webseite aus.
 host         = "0.0.0.0"      # "127.0.0.1" = nur von diesem Rechner aus
 port         = 8143
 lan_only     = true
-log          = "nacht.log"
+log          = "scanner.log"
 reports      = "report"
 recent       = 30
 daily_at     = "00:15"        # UTC; "" = kein automatischer Bericht
@@ -1369,14 +1369,14 @@ eigene Bau-Schalter. Der uebliche Nachtlauf lautet von Hand
 ```bash
 caffeinate -is \
     .venv/bin/python -m meteorscan --config config.toml --source rtl \
-    --archive archive --events events --headless > nacht.log 2>&1
+    --archive archive --events events --headless > scanner.log 2>&1
 ```
 
 und als Startobjekt gebaut wird er so:
 
 ```bash
 .venv/bin/python -m meteorscan --config config.toml --make-app . \
-    --make-app-log nacht.log --make-app-awake \
+    --make-app-log scanner.log --make-app-awake \
     --source rtl --archive archive --events events --headless
 ```
 
@@ -1386,7 +1386,7 @@ Der Bau sagt an, was er eingetragen hat:
   Meteor-Scanner.app
 Startet:  --source rtl --archive archive --events events --headless
           (Konfiguration: /Users/.../config.toml)
-Protokoll: /Users/.../nacht.log  (wird angehaengt, nicht ueberschrieben)
+Protokoll: /Users/.../scanner.log  (wird angehaengt, nicht ueberschrieben)
 Wachhalter: caffeinate -is, gebunden an den Scannerprozess
 ```
 
@@ -1395,15 +1395,15 @@ Im Paket steht danach:
 ```sh
 #!/bin/sh
 cd /Users/.../Meteor-Scanner || exit 1
-printf '\n===== %s =====\n' "$(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> .../nacht.log
-exec >> .../nacht.log 2>&1
+printf '\n===== %s =====\n' "$(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> .../scanner.log
+exec >> .../scanner.log 2>&1
 caffeinate -is -w $$ &
 exec .../.venv/bin/python -m meteorscan --config .../config.toml \
     --source rtl --archive archive --events events --headless "$@"
 ```
 
 Damit laeuft die Nacht ohne Fenster: ein Doppelklick, der Rechner bleibt
-wach, alles landet in `nacht.log`, und am Morgen macht `--daily` den Bericht
+wach, alles landet in `scanner.log`, und am Morgen macht `--daily` den Bericht
 daraus. Laesst man `--headless` weg, kommt stattdessen der Wasserfall -
 dasselbe Paket, ein Schalter Unterschied.
 
@@ -1578,7 +1578,7 @@ schreibt `assets\icon.ico`, dann eine Verknuepfung auf
 anlegen, unter *Ausfuehren in* das Projektverzeichnis eintragen und unter
 *Anderes Symbol* die `icon.ico` waehlen. `pythonw.exe` statt `python.exe`
 unterdrueckt das Konsolenfenster. Fuer ein Protokoll nimmt man stattdessen
-eine `.cmd`-Datei mit `> nacht.log 2>&1` am Ende. Das Wachhalten hat kein
+eine `.cmd`-Datei mit `> scanner.log 2>&1` am Ende. Das Wachhalten hat kein
 Gegenstueck im Code; es geht ueber die Energieoptionen oder ein
 `powercfg`-Schema.
 

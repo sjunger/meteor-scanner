@@ -22,13 +22,17 @@ _ANCHORS: dict[str, list[tuple[int, int, int]]] = {
             (0, 200, 160), (120, 230, 60), (240, 220, 0),
             (255, 130, 0), (255, 40, 0), (255, 255, 255)],
     # graustufen, gut zum Beurteilen von Rauschstruktur
-    "grau": [(0, 0, 0), (255, 255, 255)],
+    "gray": [(0, 0, 0), (255, 255, 255)],
 }
 
 NAMES = tuple(_ANCHORS)
 
+#: Other spellings, the German one from before the translation.
+ALIASES = {"grau": "gray", "grey": "gray"}
+
 
 def lut(name: str, size: int = 256) -> np.ndarray:
+    name = ALIASES.get(name, name)
     anchors = np.array(_ANCHORS.get(name, _ANCHORS["viridis"]), dtype=np.float32)
     src = np.linspace(0.0, 1.0, len(anchors))
     dst = np.linspace(0.0, 1.0, size)

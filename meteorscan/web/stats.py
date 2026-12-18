@@ -34,8 +34,8 @@ MAX_DAYS = 400
 MIN_COVERAGE = 0.2
 
 #: Was sich herunterladen laesst, mit Dateiendung und Inhaltstyp.
-CHARTS = ("verlauf", "tage", "colorgramm", "verteilung", "rauschen", "jahre",
-          "zeitreihe", "verworfen")
+CHARTS = ("timeline", "days", "colorgramme", "distributions", "noise", "years",
+          "series", "rejected")
 
 #: Was der Klassifikator aussortiert, in der Reihenfolge der Darstellung.
 REJECTED_KINDS = ("aircraft", "carrier", "noise")
@@ -94,8 +94,8 @@ class Window:
 
     @property
     def query(self) -> str:
-        q = f"von={self.first.isoformat()}&bis={self.last.isoformat()}"
-        return q if self.whole_days else f"{q}&vonh={self.h0}&bish={self.h1}"
+        q = f"start={self.first.isoformat()}&end={self.last.isoformat()}"
+        return q if self.whole_days else f"{q}&start_hour={self.h0}&end_hour={self.h1}"
 
     @property
     def stem(self) -> str:
@@ -167,8 +167,8 @@ class Range:
 
     def csv(self) -> str:
         kinds = list(METEOR_KINDS)
-        lines = ["datum;stunde_utc;" + ";".join(kinds)
-                 + ";meteore;messzeit_anteil;rate_je_stunde"]
+        lines = ["date;hour_utc;" + ";".join(kinds)
+                 + ";meteors;observed_fraction;rate_per_hour"]
         rate = self.rate()
         total = self.total
         inside = self.window.mask
@@ -295,15 +295,15 @@ def rejected(db_path: Path, window: Window) -> dict | None:
     db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
     try:
         have = db.execute("SELECT name FROM sqlite_master WHERE type='table'"
-                          " AND name='verworfen'").fetchone()
+                          " AND name='rejected'").fetchone()
         if not have:
             return None
         rows = db.execute(
             "SELECT utc, kind, peak_snr_db, duration, peak_freq,"
-            " doppler_slope, bandwidth_hz, grund, aircraft FROM verworfen"
+            " doppler_slope, bandwidth_hz, reason, aircraft FROM rejected"
             " WHERE utc >= ? AND utc < ? ORDER BY utc",
             window.utc).fetchall()
-        since = db.execute("SELECT min(utc) FROM verworfen").fetchone()[0]
+        since = db.execute("SELECT min(utc) FROM rejected").fetchone()[0]
     finally:
         db.close()
     cols = list(zip(*rows)) if rows else [()] * 9
@@ -313,15 +313,15 @@ def rejected(db_path: Path, window: Window) -> dict | None:
             "freq": np.array(cols[4], dtype=float),
             "slope": np.array(cols[5], dtype=float),
             "bandwidth": np.array(cols[6], dtype=float),
-            "grund": np.array(cols[7], dtype=object),
+            "reason": np.array(cols[7], dtype=object),
             "aircraft": list(cols[8]), "since": since}
 
 
 def rejected_csv(rj: dict) -> str:
-    lines = ["utc;klasse;grund;snr_db;dauer_s;spitzenfrequenz_hz;"
-             "doppler_drift_hz_s;bandbreite_hz;flugzeug"]
+    lines = ["utc;kind;reason;snr_db;duration_s;peak_freq_hz;"
+             "doppler_drift_hz_s;bandwidth_hz;aircraft"]
     for i in range(len(rj["utc"])):
-        lines.append(f"{rj['utc'][i]};{rj['kind'][i]};{rj['grund'][i]};"
+        lines.append(f"{rj['utc'][i]};{rj['kind'][i]};{rj['reason'][i]};"
                      f"{rj['snr'][i]:.2f};{rj['duration'][i]:.3f};"
                      f"{rj['freq'][i]:.2f};{rj['slope'][i]:.2f};"
                      f"{rj['bandwidth'][i]:.2f};{rj['aircraft'][i]}")
@@ -339,8 +339,8 @@ def _hour_grid(utc: list, first: date, last: date) -> np.ndarray:
 
 
 def events_csv(ev: dict) -> str:
-    lines = ["utc;id;klasse;snr_db;dauer_s;spitzenfrequenz_hz;"
-             "doppler_drift_hz_s;bandbreite_hz;ordner"]
+    lines = ["utc;id;kind;snr_db;duration_s;peak_freq_hz;"
+             "doppler_drift_hz_s;bandwidth_hz;folder"]
     for i in range(len(ev["utc"])):
         lines.append(f"{ev['utc'][i]};{ev['id'][i]};{ev['kind'][i]};"
                      f"{ev['snr'][i]:.2f};{ev['duration'][i]:.3f};"
@@ -1060,16 +1060,16 @@ class Charts:
                 return self._cache[key]
         r = self.range(window)
         with _draw:
-            if name == "verlauf":
+            if name == "timeline":
                 data = chart_timeline(r, self.theme)
-            elif name == "tage":
+            elif name == "days":
                 data = chart_overlay(r, self.theme, self.colormap)
-            elif name == "colorgramm":
+            elif name == "colorgramme":
                 data = chart_colorgram(r, self.theme, self.colormap)
-            elif name == "verteilung":
+            elif name == "distributions":
                 data = chart_distributions(
                     events(self.db_path, window), self.theme, _span(r))
-            elif name == "jahre":
+            elif name == "years":
                 if window.days > MAX_COMPARE:
                     raise KeyError(name)
                 windows = self.windows(window)
@@ -1077,16 +1077,16 @@ class Charts:
                     raise KeyError(name)
                 data = chart_years(windows, self.theme, self.colormap,
                                    window.label(tr("%d %b")))
-            elif name == "zeitreihe":
+            elif name == "series":
                 data = chart_series(events(self.db_path, window), r,
                                     self.theme)
-            elif name == "verworfen":
+            elif name == "rejected":
                 rj = rejected(self.db_path, window)
                 if not rj or not len(rj["utc"]):
                     raise KeyError(name)
                 data = chart_rejected(rj, events(self.db_path, window),
                                       r, self.theme)
-            elif name == "rauschen":
+            elif name == "noise":
                 series = noise_series(self.db_path, window)
                 if series is None:
                     raise KeyError(name)

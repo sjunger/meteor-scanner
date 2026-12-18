@@ -26,10 +26,10 @@ def monthly_text(counts: HourlyCounts) -> str:
     Als Text getrennt vom Schreiben: die Weboberflaeche liefert dieselbe
     Datei aus, ohne sie auf die Platte zu legen.
     """
-    lines = ["Tag;" + ";".join(HOURS)]
+    lines = ["Day;" + ";".join(HOURS)]
     for day, row in zip(counts.days, counts.matrix):
         lines.append(f"{day.day:02d};" + ";".join(str(int(v)) for v in row))
-    lines.append("Summe;" + ";".join(str(int(v)) for v in counts.matrix.sum(axis=0)))
+    lines.append("Total;" + ";".join(str(int(v)) for v in counts.matrix.sum(axis=0)))
     return "\n".join(lines) + "\n"
 
 
@@ -41,10 +41,10 @@ def write_monthly(path: Path, counts: HourlyCounts) -> Path:
 def write_hourly(path: Path, counts: HourlyCounts) -> Path:
     """Eine Zeile je Stunde - Format fuer die eigene Auswertung.
 
-    Die Spalte ``abdeckung`` sagt, welcher Anteil der Stunde ueberhaupt
+    Die Spalte ``coverage`` sagt, welcher Anteil der Stunde ueberhaupt
     aufgezeichnet wurde.  Wer Raten vergleicht, muss darauf normieren.
     """
-    lines = ["datum;stunde;anzahl;abdeckung"]
+    lines = ["date;hour;count;coverage"]
     for day, row, cov in zip(counts.days, counts.matrix, counts.coverage):
         for hour, value in enumerate(row):
             lines.append(f"{day.isoformat()};{hour:02d};{int(value)};"

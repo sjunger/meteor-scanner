@@ -359,7 +359,7 @@ class Station:
     def reports(self) -> list[Path]:
         if not self.reports_dir.is_dir():
             return []
-        return sorted(self.reports_dir.glob("tagesbericht_*.html"),
+        return sorted(self.reports_dir.glob("daily_*.html"),
                       reverse=True)
 
 
@@ -393,10 +393,10 @@ class ReportJob:
             done = subprocess.run(self.command(tag), capture_output=True,
                                   text=True, timeout=3600)
             lines = [s for s in (done.stdout + done.stderr).splitlines() if s]
-            result = {"tag": tag, "ok": done.returncode == 0,
+            result = {"day": tag, "ok": done.returncode == 0,
                       "text": lines[-3:]}
         except (OSError, subprocess.SubprocessError) as exc:
-            result = {"tag": tag, "ok": False, "text": [str(exc)]}
+            result = {"day": tag, "ok": False, "text": [str(exc)]}
         result["seconds"] = round(time.time() - self.started, 1)
         with self._lock:
             self.last, self.running = result, None
@@ -433,7 +433,7 @@ class Scheduler:
         # des Servers noch einmal rechnen.
         yesterday = (datetime.now(timezone.utc).date()
                      - timedelta(days=1)).isoformat()
-        if (station.reports_dir / f"tagesbericht_{yesterday}.html").exists():
+        if (station.reports_dir / f"daily_{yesterday}.html").exists():
             self._done_for = yesterday
 
     def tick(self, now: datetime | None = None) -> str | None:
@@ -616,7 +616,7 @@ def _shot(ev: dict, root: Path) -> str:
                      f'<span class="go">{ICON_PLAY}</span>'
                      f'<span class="stop">{ICON_STOP}</span></button>')
         track = (f'<audio preload="none" '
-                 f'src="/datei/{path}/audio.wav"></audio>')
+                 f'src="/file/{path}/audio.wav"></audio>')
         # Die volle Aufnahme aus dem Ereignisordner, nicht beschnitten
         tools.append(f'<a class="tool js-wav" href="#" '
                      f'data-name="meteor_{utc:%Y-%m-%d_%H%M%S}_{ev["id"]}.wav" '
@@ -624,7 +624,7 @@ def _shot(ev: dict, root: Path) -> str:
                      f'aria-label="{tr("Download recording")}">{ICON_WAV}</a>')
     img = ""
     if ev["png"]:
-        img = f'<img loading="lazy" src="/datei/{path}/spectro.png" alt="">'
+        img = f'<img loading="lazy" src="/file/{path}/spectro.png" alt="">'
         name = f"meteor_{utc:%Y-%m-%d_%H%M%S}_{ev['id']}.png"
         tools.append(f'<a class="tool js-dl" href="#" data-name="{name}" '
                      f'title="{tr("Download image")}" '
@@ -659,7 +659,7 @@ def _gallery(events: list[dict], root: Path) -> str:
 
 
 def stats_range(query: dict) -> tuple:
-    """``(Fenster, Hinweis)`` aus ``?von=&bis=&vonh=&bish=``.
+    """``(Fenster, Hinweis)`` aus ``?start=&end=&start_hour=&end_hour=``.
 
     Ohne Angabe die letzten sieben Tage, ohne Uhrzeit ganze Tage.  Was
     nicht passt, wird zurechtgerueckt statt abgewiesen - mit einem Hinweis,
@@ -690,9 +690,9 @@ def stats_range(query: dict) -> tuple:
                         "instead.", raw=raw))
         return None
 
-    last = day("bis", today)
-    first = day("von", last - timedelta(days=6))
-    h0, h1 = hour("vonh"), hour("bish")
+    last = day("end", today)
+    first = day("start", last - timedelta(days=6))
+    h0, h1 = hour("start_hour"), hour("end_hour")
     if first > last:
         # Mitsamt den Uhrzeiten tauschen, sofern welche dabeistehen
         first, last, h0, h1 = last, first, h1, h0
@@ -771,8 +771,8 @@ class Pages:
 
     def frame(self, active: str, title: str, sub: str, body: str,
               script: str = "") -> str:
-        links = (("/", "Live"), ("/tage", tr("Days")), ("/statistik", tr("Statistics")),
-                 ("/berichte", tr("Reports")))
+        links = (("/", "Live"), ("/days", tr("Days")), ("/statistics", tr("Statistics")),
+                 ("/reports", tr("Reports")))
         nav = "".join(f'<a href="{h}"{" class=on" if h == active else ""}>'
                       f"{t}</a>" for h, t in links)
         head = (f"<header>{self.logos}"
@@ -860,7 +860,7 @@ class Pages:
             body += (tr("<h2>Meteors of the last 24 hours</h2><p "
                         "class=\"note\">Since {since_24h} UTC, {shown}, "
                         "latest first. Older days under <a "
-                        "href=\"/tage\">Days</a>.</p>",
+                        "href=\"/days\">Days</a>.</p>",
                         since_24h=s["since_24h"], shown=shown)
                      + _gallery(recent, self.station.root))
         else:
@@ -873,11 +873,11 @@ class Pages:
             if last:
                 ev = last[0]
                 text += (tr(" The last one was on <a "
-                            "href=\"/tag/{x}\">{x2}</a> at {x3} UTC (#{id}).",
+                            "href=\"/day/{x}\">{x2}</a> at {x3} UTC (#{id}).",
                             x=_esc(ev["utc"][:10]),
                             x2=_de_date(ev["utc"][:10]), x3=ev["utc"][11:16],
                             id=ev["id"]))
-            text += tr(" Older days under <a href=\"/tage\">Days</a>.")
+            text += tr(" Older days under <a href=\"/days\">Days</a>.")
             body += f'<p class="note">{text}</p>'
 
         if s["log"]:
@@ -899,23 +899,23 @@ class Pages:
                    "(UTC)</th><th>Meteors</th><th>rejected</th><th>Daily "
                    "report</th></tr></thead><tbody>"))
         for day, meteors, rejected in rows:
-            rep = f"tagesbericht_{day}.html"
-            link = (tr("<a href=\"/datei/{self}\"{NEW_TAB}>open</a>",
+            rep = f"daily_{day}.html"
+            link = (tr("<a href=\"/file/{self}\"{NEW_TAB}>open</a>",
                        self=_esc(self._rel(rep)), NEW_TAB=NEW_TAB)
                     if rep in reports else "&ndash;")
-            body += (f'<tr><td><a href="/tag/{day}">{day}</a></td>'
+            body += (f'<tr><td><a href="/day/{day}">{day}</a></td>'
                      f"<td>{meteors}</td><td>{rejected}</td><td>{link}</td></tr>")
         body += "</tbody></table></div>"
         sub = tr("{rows} days", rows=len(rows)) + (f" &middot; {self.bake}" if self.bake
                                      else "")
-        return self.frame("/tage", tr("Days"), sub, body)
+        return self.frame("/days", tr("Days"), sub, body)
 
     def day(self, day: str) -> str:
         from ..report.daily import kind_label, _kind_chip, _kind_var, _tile
 
         meteors = self.station.events(day=day, meteors=True)
         rejected = self.station.events(day=day, meteors=False)
-        rep = f"tagesbericht_{day}.html"
+        rep = f"daily_{day}.html"
         has_report = (self.station.reports_dir / rep).is_file()
 
         def chips(rows):
@@ -938,7 +938,7 @@ class Pages:
         body = f'<div class="tiles">{"".join(tiles)}</div>'
         if has_report:
             body += (tr("<p class=\"note\">Daily report: <a "
-                        "href=\"/datei/{self}\"{NEW_TAB}>{rep}</a></p>",
+                        "href=\"/file/{self}\"{NEW_TAB}>{rep}</a></p>",
                         self=_esc(self._rel(rep)), NEW_TAB=NEW_TAB, rep=rep))
         body += tr("<h2>Meteors</h2>") + _gallery(meteors, self.station.root)
         if rejected:
@@ -964,7 +964,7 @@ class Pages:
         except ValueError:
             label = day
         sub = f"{label} (UTC)" + (f" &middot; {self.bake}" if self.bake else "")
-        return self.frame("/tage", tr("Day"), sub, body)
+        return self.frame("/days", tr("Day"), sub, body)
 
     def _rel(self, name: str) -> str:
         path = self.station.reports_dir / name
@@ -977,9 +977,9 @@ class Pages:
         if note:
             body += f'<p class="note" style="margin:0 0 12px">{_esc(note)}</p>'
         body += (tr("<form class=\"make\" method=\"post\" "
-                    "action=\"/berichte\"><button class=\"main\" name=\"tag\" "
-                    "value=\"today\">today</button><button name=\"tag\" "
-                    "value=\"yesterday\">yesterday</button><input name=\"tag\" "
+                    "action=\"/reports\"><button class=\"main\" name=\"day\" "
+                    "value=\"today\">today</button><button name=\"day\" "
+                    "value=\"yesterday\">yesterday</button><input name=\"day\" "
                     "placeholder=\"YYYY-MM-DD\"><button>create</button></form>"))
         if st["running"]:
             body += (tr("<p class=\"note\">Report for {running} is being "
@@ -989,7 +989,7 @@ class Pages:
         elif st["last"]:
             last = st["last"]
             body += (tr("<p class=\"note\">Last run {tag}: {x} after "
-                        "{seconds:.0f} s &middot; ", tag=_esc(last["tag"]),
+                        "{seconds:.0f} s &middot; ", tag=_esc(last["day"]),
                         x=tr("done") if last["ok"] else tr("ERROR"),
                         seconds=last["seconds"])
                      + _esc(" / ".join(last["text"])) + "</p>")
@@ -1010,7 +1010,7 @@ class Pages:
         for p in items:
             stat = p.stat()
             when = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
-            body += (f'<tr><td><a href="/datei/{_esc(self._rel(p.name))}"'
+            body += (f'<tr><td><a href="/file/{_esc(self._rel(p.name))}"'
                      f'{NEW_TAB}>'
                      f"{_esc(p.name)}</a></td>"
                      f"<td>{stat.st_size / 1e6:.1f} MB</td>"
@@ -1018,7 +1018,7 @@ class Pages:
         body += "</tbody></table></div>"
         sub = tr("{items} reports", items=len(items)) + (f" &middot; {self.bake}"
                                           if self.bake else "")
-        return self.frame("/berichte", tr("Reports"), sub, body)
+        return self.frame("/reports", tr("Reports"), sub, body)
 
     def _rejected(self, window: Window, figure) -> str:
         """Was der Klassifikator aussortiert hat - oder warum hier nichts steht."""
@@ -1030,7 +1030,7 @@ class Pages:
             return (head + tr("<p class=\"note\">Rejected events are "
                               "recorded only since the scanner runs the "
                               "new version - it creates the table "
-                              "<code>verworfen</code> at its next start. "
+                              "<code>rejected</code> at its next start. "
                               "Until then it drops aircraft, interfering "
                               "carriers and broadband interference without "
                               "noting them anywhere.</p>"))
@@ -1045,7 +1045,7 @@ class Pages:
         chips = " ".join(_kind_chip(k, n) for k, n in kinds.items())
         q, stem = _esc(window.query), window.stem
         return figure(
-            "verworfen", tr("Rejected"),
+            "rejected", tr("Rejected"),
             tr("<b>{utc} rejected</b> {chips}<br>Top: per hour by class. "
                "Bottom left: summed over the time of day (aircraft follow "
                "the flight schedule). Bottom right: duration against SNR "
@@ -1054,8 +1054,8 @@ class Pages:
                "recorded, no image and no sound. What stays below the "
                "trigger threshold of 13 dB never becomes an event and does "
                "not appear here either.{since} <a "
-               "href=\"/statistik/verworfen.csv?{q}\" "
-               "download=\"meteor_verworfen_{stem}.csv\">CSV</a>",
+               "href=\"/statistics/rejected.csv?{q}\" "
+               "download=\"meteor_rejected_{stem}.csv\">CSV</a>",
                utc=len(rj['utc']), chips=chips, since=since, q=q, stem=stem))
 
     def _compare(self, window: Window, figure) -> str:
@@ -1073,7 +1073,7 @@ class Pages:
                     + tr(" only. As soon as a second year has it, the "
                          "years are overlaid here.</p>"))
         return figure(
-            "jahre", tr("Year comparison"),
+            "years", tr("Year comparison"),
             tr("The same calendar period from {years} years ({x}), the "
                "latest in the accent color. Up to three days hourly rates, "
                "above that daily rates, always meteors divided by "
@@ -1091,7 +1091,7 @@ class Pages:
         if len(months) > 24:
             months = months[-24:]
         links = " ".join(
-            f'<a href="/statistik/rmob.txt?monat={y:04d}-{m:02d}" '
+            f'<a href="/statistics/rmob.txt?month={y:04d}-{m:02d}" '
             f'download="RMOB{m:02d}{y:04d}.TXT">{m:02d}/{y:04d}</a>'
             for y, m in months)
         return (tr("<h2>RMOB monthly file</h2><p "
@@ -1117,8 +1117,8 @@ class Pages:
 
         def quick(label: str, a, b) -> str:
             on = " class=on" if Window(a, b) == window else ""
-            return (f'<a{on} href="/statistik?von={a.isoformat()}'
-                    f'&amp;bis={b.isoformat()}">{label}</a>')
+            return (f'<a{on} href="/statistics?start={a.isoformat()}'
+                    f'&amp;end={b.isoformat()}">{label}</a>')
 
         def hour_select(name: str, title: str, values, chosen: int) -> str:
             # Auswahl statt Zeitfeld: gerechnet wird in vollen Stunden, und
@@ -1137,16 +1137,16 @@ class Pages:
         if span:
             picks.append(quick(tr("All"), span[0], max(span[1], today)))
         body = (tr("<form class=\"make\" method=\"get\" "
-                   "action=\"/statistik\"><label>from <input type=\"date\" "
-                   "name=\"von\" value=\"{first}\">{x}</label><label>to <input "
-                   "type=\"date\" name=\"bis\" "
+                   "action=\"/statistics\"><label>from <input type=\"date\" "
+                   "name=\"start\" value=\"{first}\">{x}</label><label>to <input "
+                   "type=\"date\" name=\"end\" "
                    "value=\"{last}\">{x2}</label><label>UTC</label><button "
                    "class=\"main\" type=\"submit\">Show</button><span "
                    "class=\"quick\">{x3}</span></form>",
                    first=first.isoformat(),
-                   x=hour_select("vonh", tr("Time from"), range(24), window.h0),
+                   x=hour_select("start_hour", tr("Time from"), range(24), window.h0),
                    last=last.isoformat(),
-                   x2=hour_select("bish", tr("Time to"), range(1, 25), window.h1),
+                   x2=hour_select("end_hour", tr("Time to"), range(1, 25), window.h1),
                    x3="".join(picks)))
         if note:
             body += f'<p class="note">{_esc(note)}</p>'
@@ -1176,7 +1176,7 @@ class Pages:
                  f'{"".join(tiles)}</div>')
 
         def figure(name: str, title: str, caption: str) -> str:
-            src = f"/statistik/{name}.png?{q}"
+            src = f"/statistics/{name}.png?{q}"
             return (tr("<h2>{title}</h2><figure><a "
                        "href=\"{src}\"{NEW_TAB}><img src=\"{src}\" "
                        "alt=\"{title}\"></a><figcaption>{caption} <a "
@@ -1190,25 +1190,25 @@ class Pages:
                         "observation nor a meteor.</p>"))
         else:
             body += figure(
-                "verlauf", tr("Timeline"),
+                "timeline", tr("Timeline"),
                 tr("One bar per hour, stacked by class, as counted. Gray: "
                    "not observed (less than {x} % of the hour in the "
                    "archive).", x=int(MIN_COVERAGE * 100)))
             body += figure(
-                "tage", tr("Days overlaid"),
+                "days", tr("Days overlaid"),
                 tr("One line per observed day over the time of day, scaled "
                    "to the full hour. The thick line is the mean: all "
                    "meteors of an hour divided by the total observing time "
                    "of that hour."))
             body += figure(
-                "colorgramm", tr("Colorgramme"),
+                "colorgramme", tr("Colorgramme"),
                 tr("Days vertically, hours horizontally, color = meteors "
                    "counted. Gray: not observed")
                 + ("." if window.whole_days
                    else tr(" or outside the selected time.")))
             if meteors:
                 body += figure(
-                    "verteilung", tr("Distributions"),
+                    "distributions", tr("Distributions"),
                     tr("SNR, duration and peak frequency (the Doppler "
                        "shift against the beacon) as histograms, stacked "
                        "by class, with median; bottom right duration "
@@ -1218,7 +1218,7 @@ class Pages:
                        "collected in the last bar."))
             if meteors:
                 body += figure(
-                    "zeitreihe", tr("SNR and duration over time"),
+                    "series", tr("SNR and duration over time"),
                     tr("Top: the SNR, bottom: the duration (logarithmic). "
                        "The orange line is the median per time bin, the "
                        "band around it the middle half of the meteors; "
@@ -1232,7 +1232,7 @@ class Pages:
             minutes = self.charts.noise_minutes(window)
             if minutes:
                 body += figure(
-                    "rauschen", "Noise Floor",
+                    "noise", "Noise Floor",
                     tr("Top: the noise floor per minute with the span from "
                        "the quietest to the loudest row, below it the "
                        "impulses per minute; from two days on also the "
@@ -1246,16 +1246,16 @@ class Pages:
             body += self._compare(window, figure)
             body += self._rmob(first, last)
             body += (tr("<p class=\"note\">The numbers behind the charts: <a "
-                        "href=\"/statistik/stunden.csv?{q}\" "
-                        "download=\"meteor_stunden_{stem}.csv\">per hour</a> "
+                        "href=\"/statistics/hours.csv?{q}\" "
+                        "download=\"meteor_hours_{stem}.csv\">per hour</a> "
                         "(class, observing time, scaled rate) and <a "
-                        "href=\"/statistik/ereignisse.csv?{q}\" "
-                        "download=\"meteor_ereignisse_{stem}.csv\">per "
+                        "href=\"/statistics/events.csv?{q}\" "
+                        "download=\"meteor_events_{stem}.csv\">per "
                         "meteor</a> (time, class, SNR, duration, "
                         "frequency, drift, bandwidth), each as CSV.</p>", q=q,
                         stem=stem))
         sub = f"{window.label()} (UTC)"
-        return self.frame("/statistik", tr("Statistics"), sub, body)
+        return self.frame("/statistics", tr("Statistics"), sub, body)
 
 
 # -- HTTP ------------------------------------------------------------------
@@ -1302,18 +1302,18 @@ class Handler(BaseHTTPRequestHandler):
                 state = self.pages.station.status()
                 state["report"] = self.pages.job.state()
                 self._send(json.dumps(state), "application/json")
-            elif path == "/tage":
+            elif path == "/days":
                 self._send(self.pages.days())
-            elif path.startswith("/tag/") and _DATE.match(path[5:]):
+            elif path.startswith("/day/") and _DATE.match(path[5:]):
                 self._send(self.pages.day(path[5:]))
-            elif path == "/berichte":
+            elif path == "/reports":
                 self._send(self.pages.reports())
-            elif path == "/statistik":
+            elif path == "/statistics":
                 self._send(self.pages.statistics(parse_qs(query)))
-            elif path.startswith("/statistik/"):
-                self._stats_file(path[len("/statistik/"):], parse_qs(query))
-            elif path.startswith("/datei/"):
-                self._file(unquote(path[len("/datei/"):]))
+            elif path.startswith("/statistics/"):
+                self._stats_file(path[len("/statistics/"):], parse_qs(query))
+            elif path.startswith("/file/"):
+                self._file(unquote(path[len("/file/"):]))
             else:
                 self.send_error(HTTPStatus.NOT_FOUND)
         except (BrokenPipeError, ConnectionResetError):
@@ -1326,7 +1326,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if not self._allowed():
             return
-        if urlsplit(self.path).path != "/berichte":
+        if urlsplit(self.path).path != "/reports":
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         # Nur Formulare von dieser Seite selbst.  Sonst koennte jede fremde
@@ -1338,9 +1338,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         size = min(int(self.headers.get("Content-Length") or 0), 4096)
         form = parse_qs(self.rfile.read(size).decode("utf-8", "replace"))
-        # Mehrere Felder heissen "tag" (Knoepfe und Eingabefeld): das erste
+        # Mehrere Felder heissen "day" (Knoepfe und Eingabefeld): das erste
         # nicht leere gewinnt.
-        tag = next((t.strip() for t in form.get("tag", []) if t.strip()), "")
+        tag = next((t.strip() for t in form.get("day", []) if t.strip()), "")
         note = self.pages.job.start(tag)
         self._send(self.pages.reports(f"{tag or '(leer)'}: {note}"))
 
@@ -1353,11 +1353,11 @@ class Handler(BaseHTTPRequestHandler):
         window, _ = stats_range(query)
         stem = window.stem
         charts = self.pages.charts
-        if name == "stunden.csv":
+        if name == "hours.csv":
             data = charts.range(window).csv().encode("utf-8")
-            ctype, fname = "text/csv; charset=utf-8", f"meteor_stunden_{stem}.csv"
+            ctype, fname = "text/csv; charset=utf-8", f"meteor_hours_{stem}.csv"
         elif name == "rmob.txt":
-            raw = (query.get("monat") or [""])[0]
+            raw = (query.get("month") or [""])[0]
             hit = re.fullmatch(r"(\d{4})-(\d{2})", raw)
             if not hit or not 1 <= int(hit[2]) <= 12:
                 self.send_error(HTTPStatus.NOT_FOUND)
@@ -1365,17 +1365,17 @@ class Handler(BaseHTTPRequestHandler):
             y, m = int(hit[1]), int(hit[2])
             data = charts.rmob(y, m).encode("ascii")
             ctype, fname = "text/plain; charset=ascii", f"RMOB{m:02d}{y:04d}.TXT"
-        elif name == "verworfen.csv":
+        elif name == "rejected.csv":
             rj = rejected(charts.db_path, window)
             data = rejected_csv(rj or {k: [] for k in (
-                "utc", "kind", "grund", "snr", "duration", "freq", "slope",
+                "utc", "kind", "reason", "snr", "duration", "freq", "slope",
                 "bandwidth", "aircraft")}).encode("utf-8")
             ctype = "text/csv; charset=utf-8"
-            fname = f"meteor_verworfen_{stem}.csv"
-        elif name == "ereignisse.csv":
+            fname = f"meteor_rejected_{stem}.csv"
+        elif name == "events.csv":
             data = events_csv(events(charts.db_path, window)).encode()
             ctype = "text/csv; charset=utf-8"
-            fname = f"meteor_ereignisse_{stem}.csv"
+            fname = f"meteor_events_{stem}.csv"
         elif name.endswith(".png") and name[:-4] in CHARTS:
             try:
                 data = charts.png(name[:-4], window)

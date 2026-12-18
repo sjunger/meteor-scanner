@@ -89,19 +89,19 @@ TEXTS: dict[str, str] = {
         "die {recent} neuesten",
     "<h2>Meteors of the last 24 hours</h2><p class=\"note\">Since "
     "{since_24h} UTC, {shown}, latest first. Older days under <a "
-    "href=\"/tage\">Days</a>.</p>":
+    "href=\"/days\">Days</a>.</p>":
         "<h2>Meteore der letzten 24 Stunden</h2><p class=\"note\">Seit "
         "{since_24h} UTC, {shown}, neueste zuerst. Ältere Tage unter <a "
-        "href=\"/tage\">Tage</a>.</p>",
+        "href=\"/days\">Tage</a>.</p>",
     "<h2>Last 24 hours</h2>":
         "<h2>Letzte 24 Stunden</h2>",
     "No meteor since {since_24h} UTC.":
         "Kein Meteor seit {since_24h} UTC.",
-    " The last one was on <a href=\"/tag/{x}\">{x2}</a> at {x3} UTC (#{id}).":
-        " Der letzte war am <a href=\"/tag/{x}\">{x2}</a> um {x3} UTC "
+    " The last one was on <a href=\"/day/{x}\">{x2}</a> at {x3} UTC (#{id}).":
+        " Der letzte war am <a href=\"/day/{x}\">{x2}</a> um {x3} UTC "
         "(#{id}).",
-    " Older days under <a href=\"/tage\">Days</a>.":
-        " Ältere Tage unter <a href=\"/tage\">Tage</a>.",
+    " Older days under <a href=\"/days\">Days</a>.":
+        " Ältere Tage unter <a href=\"/days\">Tage</a>.",
     "Log since the scanner started ":
         "Protokoll seit Scannerstart ",
     "Log since the last start":
@@ -114,8 +114,8 @@ TEXTS: dict[str, str] = {
         "<h2>Tage mit Ereignissen</h2><div "
         "class=\"panel\"><table><thead><tr><th>Tag "
         "(UTC)</th><th>Meteore</th><th>aussortiert</th><th>Tagesbericht</th></tr></thead><tbody>",
-    "<a href=\"/datei/{self}\"{NEW_TAB}>open</a>":
-        "<a href=\"/datei/{self}\"{NEW_TAB}>öffnen</a>",
+    "<a href=\"/file/{self}\"{NEW_TAB}>open</a>":
+        "<a href=\"/file/{self}\"{NEW_TAB}>öffnen</a>",
     "{rows} days":
         "{rows} Tage",
     "Meteors":
@@ -125,9 +125,9 @@ TEXTS: dict[str, str] = {
     "Rejected":
         "Aussortiert",
     "<p class=\"note\">Daily report: <a "
-    "href=\"/datei/{self}\"{NEW_TAB}>{rep}</a></p>":
+    "href=\"/file/{self}\"{NEW_TAB}>{rep}</a></p>":
         "<p class=\"note\">Tagesbericht: <a "
-        "href=\"/datei/{self}\"{NEW_TAB}>{rep}</a></p>",
+        "href=\"/file/{self}\"{NEW_TAB}>{rep}</a></p>",
     "<h2>Meteors</h2>":
         "<h2>Meteore</h2>",
     "<h2>Rejected</h2><details class=\"panel\"><summary>{rejected} events "
@@ -141,13 +141,13 @@ TEXTS: dict[str, str] = {
     "<h2>New report</h2><div class=\"panel\" style=\"padding-bottom:14px\">":
         "<h2>Neuer Bericht</h2><div class=\"panel\" "
         "style=\"padding-bottom:14px\">",
-    "<form class=\"make\" method=\"post\" action=\"/berichte\"><button "
-    "class=\"main\" name=\"tag\" value=\"today\">today</button><button "
-    "name=\"tag\" value=\"yesterday\">yesterday</button><input name=\"tag\" "
+    "<form class=\"make\" method=\"post\" action=\"/reports\"><button "
+    "class=\"main\" name=\"day\" value=\"today\">today</button><button "
+    "name=\"day\" value=\"yesterday\">yesterday</button><input name=\"day\" "
     "placeholder=\"YYYY-MM-DD\"><button>create</button></form>":
-        "<form class=\"make\" method=\"post\" action=\"/berichte\"><button "
-        "class=\"main\" name=\"tag\" value=\"today\">heute</button><button "
-        "name=\"tag\" value=\"yesterday\">gestern</button><input name=\"tag\" "
+        "<form class=\"make\" method=\"post\" action=\"/reports\"><button "
+        "class=\"main\" name=\"day\" value=\"today\">heute</button><button "
+        "name=\"day\" value=\"yesterday\">gestern</button><input name=\"day\" "
         "placeholder=\"JJJJ-MM-TT\"><button>erzeugen</button></form>",
     "<p class=\"note\">Report for {running} is being created (for "
     "{since:.0f} s) &ndash; reload the page later.</p>":
@@ -174,11 +174,11 @@ TEXTS: dict[str, str] = {
     "<h2>Rejected</h2>":
         "<h2>Aussortiert</h2>",
     "<p class=\"note\">Rejected events are recorded only since the scanner "
-    "runs the new version - it creates the table <code>verworfen</code> at "
+    "runs the new version - it creates the table <code>rejected</code> at "
     "its next start. Until then it drops aircraft, interfering carriers "
     "and broadband interference without noting them anywhere.</p>":
         "<p class=\"note\">Aussortiertes wird erst erfasst, seit der Scanner "
-        "mit dem neuen Stand läuft - die Tabelle <code>verworfen</code> "
+        "mit dem neuen Stand läuft - die Tabelle <code>rejected</code> "
         "legt er beim nächsten Start an. Bis dahin verwirft er Flugzeuge, "
         "Störträger und Breitbandstörungen, ohne sie irgendwo "
         "festzuhalten.</p>",
@@ -193,8 +193,8 @@ TEXTS: dict[str, str] = {
     "this shows where the classifier decides narrowly. Only key figures "
     "are recorded, no image and no sound. What stays below the trigger "
     "threshold of 13 dB never becomes an event and does not appear here "
-    "either.{since} <a href=\"/statistik/verworfen.csv?{q}\" "
-    "download=\"meteor_verworfen_{stem}.csv\">CSV</a>":
+    "either.{since} <a href=\"/statistics/rejected.csv?{q}\" "
+    "download=\"meteor_rejected_{stem}.csv\">CSV</a>":
         "<b>{utc} aussortiert</b> {chips}<br>Oben je Stunde nach Klasse, "
         "links unten summiert über die Tageszeit (Flugzeuge folgen dem "
         "Flugplan), rechts unten Dauer gegen SNR mit den Meteoren blass "
@@ -202,8 +202,8 @@ TEXTS: dict[str, str] = {
         "entscheidet. Erfasst werden nur Kennzahlen, kein Bild und kein "
         "Ton. Was unter der Auslöseschwelle von 13 dB bleibt, wird gar "
         "nicht erst ein Ereignis und steht auch hier nicht.{since} <a "
-        "href=\"/statistik/verworfen.csv?{q}\" "
-        "download=\"meteor_verworfen_{stem}.csv\">CSV</a>",
+        "href=\"/statistics/rejected.csv?{q}\" "
+        "download=\"meteor_rejected_{stem}.csv\">CSV</a>",
     "<h2>Year comparison</h2>":
         "<h2>Jahresvergleich</h2>",
     "<p class=\"note\">The comparison needs a period of at most "
@@ -251,15 +251,15 @@ TEXTS: dict[str, str] = {
         "Dieser Monat",
     "All":
         "Alles",
-    "<form class=\"make\" method=\"get\" action=\"/statistik\"><label>from "
-    "<input type=\"date\" name=\"von\" value=\"{first}\">{x}</label><label>to "
-    "<input type=\"date\" name=\"bis\" "
+    "<form class=\"make\" method=\"get\" action=\"/statistics\"><label>from "
+    "<input type=\"date\" name=\"start\" value=\"{first}\">{x}</label><label>to "
+    "<input type=\"date\" name=\"end\" "
     "value=\"{last}\">{x2}</label><label>UTC</label><button class=\"main\" "
     "type=\"submit\">Show</button><span class=\"quick\">{x3}</span></form>":
-        "<form class=\"make\" method=\"get\" action=\"/statistik\"><label>von "
-        "<input type=\"date\" name=\"von\" "
+        "<form class=\"make\" method=\"get\" action=\"/statistics\"><label>von "
+        "<input type=\"date\" name=\"start\" "
         "value=\"{first}\">{x}</label><label>bis <input type=\"date\" "
-        "name=\"bis\" value=\"{last}\">{x2}</label><label>UTC</label><button "
+        "name=\"end\" value=\"{last}\">{x2}</label><label>UTC</label><button "
         "class=\"main\" type=\"submit\">Anzeigen</button><span "
         "class=\"quick\">{x3}</span></form>",
     "Time from":
@@ -355,17 +355,17 @@ TEXTS: dict[str, str] = {
         "<h2>Noise Floor</h2><p class=\"note\">Für diesen Zeitraum ist keine "
         "Rauschreihe gespeichert.</p>",
     "<p class=\"note\">The numbers behind the charts: <a "
-    "href=\"/statistik/stunden.csv?{q}\" "
-    "download=\"meteor_stunden_{stem}.csv\">per hour</a> (class, observing "
-    "time, scaled rate) and <a href=\"/statistik/ereignisse.csv?{q}\" "
-    "download=\"meteor_ereignisse_{stem}.csv\">per meteor</a> (time, class, "
+    "href=\"/statistics/hours.csv?{q}\" "
+    "download=\"meteor_hours_{stem}.csv\">per hour</a> (class, observing "
+    "time, scaled rate) and <a href=\"/statistics/events.csv?{q}\" "
+    "download=\"meteor_events_{stem}.csv\">per meteor</a> (time, class, "
     "SNR, duration, frequency, drift, bandwidth), each as CSV.</p>":
         "<p class=\"note\">Die Zahlen hinter den Diagrammen: <a "
-        "href=\"/statistik/stunden.csv?{q}\" "
-        "download=\"meteor_stunden_{stem}.csv\">je Stunde</a> (Klasse, "
+        "href=\"/statistics/hours.csv?{q}\" "
+        "download=\"meteor_hours_{stem}.csv\">je Stunde</a> (Klasse, "
         "Messzeit, hochgerechnete Rate) und <a "
-        "href=\"/statistik/ereignisse.csv?{q}\" "
-        "download=\"meteor_ereignisse_{stem}.csv\">je Meteor</a> (Zeit, "
+        "href=\"/statistics/events.csv?{q}\" "
+        "download=\"meteor_events_{stem}.csv\">je Meteor</a> (Zeit, "
         "Klasse, SNR, Dauer, Frequenz, Drift, Bandbreite), jeweils als "
         "CSV.</p>",
     "home network only":

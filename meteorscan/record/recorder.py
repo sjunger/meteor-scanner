@@ -39,7 +39,7 @@ CREATE INDEX IF NOT EXISTS events_utc ON events(utc);
 CREATE INDEX IF NOT EXISTS events_kind ON events(kind);
 -- Was der Recorder nicht aufzeichnet, nur als Kennzahlen: ohne diese
 -- Tabelle weiss niemand, wie viel aussortiert wurde und wann.
-CREATE TABLE IF NOT EXISTS verworfen (
+CREATE TABLE IF NOT EXISTS rejected (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     utc           TEXT    NOT NULL,
     t_start       REAL    NOT NULL,
@@ -52,11 +52,11 @@ CREATE TABLE IF NOT EXISTS verworfen (
     doppler_slope REAL    NOT NULL,
     bandwidth_hz  REAL    NOT NULL,
     n_frames      INTEGER NOT NULL,
-    grund         TEXT    NOT NULL,
+    reason        TEXT    NOT NULL,
     aircraft      TEXT    NOT NULL DEFAULT '',
     beacon        TEXT    NOT NULL DEFAULT ''
 );
-CREATE INDEX IF NOT EXISTS verworfen_utc ON verworfen(utc);
+CREATE INDEX IF NOT EXISTS rejected_utc ON rejected(utc);
 """
 
 #: Hoechstens so viele verworfene Ereignisse warten auf den Schreib-Thread.
@@ -139,8 +139,8 @@ class Recorder:
         if event.peak_snr_db < self.cfg.min_snr or event.kind in self.cfg.skip_kinds:
             self.skipped += 1
             if self.cfg.log_skipped:
-                grund = "klasse" if event.kind in self.cfg.skip_kinds else "snr"
-                self._rejected.append((event, grund))
+                reason = "class" if event.kind in self.cfg.skip_kinds else "snr"
+                self._rejected.append((event, reason))
             return False
         self._pending.append((event.t_end + self.cfg.post_roll, event))
         return True
@@ -392,21 +392,21 @@ class Recorder:
         rows = []
         while self._rejected:
             try:
-                event, grund = self._rejected.popleft()
+                event, reason = self._rejected.popleft()
             except IndexError:
                 break
             stamp = datetime.fromtimestamp(event.t_start, tz=timezone.utc)
             rows.append((stamp.isoformat(), event.t_start, event.duration,
                          event.kind, event.peak_snr_db, event.peak_freq,
                          event.f_min, event.f_max, event.doppler_slope,
-                         event.bandwidth_hz, event.n_frames, grund,
+                         event.bandwidth_hz, event.n_frames, reason,
                          event.aircraft or "", self.beacon))
         try:
             self._ensure_db()
             self._db.executemany(
-                "INSERT INTO verworfen (utc, t_start, duration, kind,"
+                "INSERT INTO rejected (utc, t_start, duration, kind,"
                 " peak_snr_db, peak_freq, f_min, f_max, doppler_slope,"
-                " bandwidth_hz, n_frames, grund, aircraft, beacon)"
+                " bandwidth_hz, n_frames, reason, aircraft, beacon)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
             self._db.commit()
             self.rejected_logged += len(rows)

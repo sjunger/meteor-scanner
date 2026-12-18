@@ -110,7 +110,8 @@ class MainWindow(QtWidgets.QMainWindow):
         row.addWidget(QtWidgets.QLabel(tr("Colors")))
         self.cmap_box = QtWidgets.QComboBox()
         self.cmap_box.addItems(colormaps.NAMES)
-        self.cmap_box.setCurrentText(self.cfg.ui.colormap)
+        self.cmap_box.setCurrentText(colormaps.ALIASES.get(
+            self.cfg.ui.colormap, self.cfg.ui.colormap))
         self.cmap_box.currentTextChanged.connect(self.view.set_colormap)
         row.addWidget(self.cmap_box)
 

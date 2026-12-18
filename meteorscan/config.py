@@ -182,7 +182,7 @@ class RecordConfig:
     #: Flugzeugechos fuellen sonst die Platte.
     skip_kinds: tuple[str, ...] = ("aircraft", "carrier", "noise")
     #: Was hier aussortiert wird, trotzdem als Kennzahlen in die Tabelle
-    #: ``verworfen`` schreiben - ohne Bild, Ton und IQ, also ein paar
+    #: ``rejected`` schreiben - ohne Bild, Ton und IQ, also ein paar
     #: hundert Byte je Ereignis.  Ohne das weiss niemand, wie viel der
     #: Klassifikator wegwirft und wann.
     log_skipped: bool = True
@@ -419,7 +419,7 @@ class WebConfig:
     #: Passwort: im Heimnetz sieht jeder alles.
     lan_only: bool = True
     #: Protokoll des Startobjekts, relativ zum Projektverzeichnis.
-    log: str = "nacht.log"
+    log: str = "scanner.log"
     #: Hierher schreibt und hieraus liest die Oberflaeche Tagesberichte.
     reports: str = "report"
     #: So viele Ereignisse zeigt die Statusseite.
