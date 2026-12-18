@@ -1,11 +1,11 @@
-"""Export der Stundenraten.
+"""Export of the hourly rates.
 
-Achtung: Das genaue Einreichungsformat des RMOB liess sich aus den
-offiziellen Quellen nicht zweifelsfrei belegen - rmob.org veroeffentlicht
-keine Formatspezifikation.  Belegt sind die Dateibenennung
-(``RMOB<MM><JJJJ>.TXT``) und die Konvention, Stunde und Zaehlwert mit
-Semikolon zu trennen.  Danach ist dieser Export gebaut.  Vor einer echten
-Einreichung bitte gegen die aktuellen Anforderungen des RMOB pruefen.
+Note: the exact submission format of RMOB could not be established beyond
+doubt from the official sources - rmob.org publishes no format
+specification.  What is documented is the file naming
+(``RMOB<MM><YYYY>.TXT``) and the convention of separating hour and count by
+semicolons.  This export is built accordingly.  Before a real submission
+please check against the current requirements of RMOB.
 """
 from __future__ import annotations
 
@@ -21,10 +21,10 @@ def monthly_filename(year: int, month: int) -> str:
 
 
 def monthly_text(counts: HourlyCounts) -> str:
-    """Tage als Zeilen, 24 Stunden als Spalten, Semikolon als Trenner.
+    """Days as rows, 24 hours as columns, semicolon as separator.
 
-    Als Text getrennt vom Schreiben: die Weboberflaeche liefert dieselbe
-    Datei aus, ohne sie auf die Platte zu legen.
+    As text, separate from writing: the web interface delivers the same file
+    without putting it on disk.
     """
     lines = ["Day;" + ";".join(HOURS)]
     for day, row in zip(counts.days, counts.matrix):
@@ -34,20 +34,20 @@ def monthly_text(counts: HourlyCounts) -> str:
 
 
 def write_monthly(path: Path, counts: HourlyCounts) -> Path:
-    path.write_text(monthly_text(counts))
+    path.write_text(monthly_text(counts), encoding="utf-8")
     return path
 
 
 def write_hourly(path: Path, counts: HourlyCounts) -> Path:
-    """Eine Zeile je Stunde - Format fuer die eigene Auswertung.
+    """One row per hour - a format for one's own evaluation.
 
-    Die Spalte ``coverage`` sagt, welcher Anteil der Stunde ueberhaupt
-    aufgezeichnet wurde.  Wer Raten vergleicht, muss darauf normieren.
+    The column ``coverage`` says which share of the hour was recorded at
+    all.  Whoever compares rates has to normalize to it.
     """
     lines = ["date;hour;count;coverage"]
     for day, row, cov in zip(counts.days, counts.matrix, counts.coverage):
         for hour, value in enumerate(row):
             lines.append(f"{day.isoformat()};{hour:02d};{int(value)};"
                          f"{cov[hour]:.3f}")
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

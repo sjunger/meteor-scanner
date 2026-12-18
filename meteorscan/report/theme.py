@@ -1,30 +1,30 @@
-"""Farbpaletten des Tagesberichts - hell und dunkel.
+"""Color palettes of the daily report - light and dark.
 
-Der Bericht ist eine einzelne Datei ohne Nachladen; ein Umschalter zur
-Laufzeit waere also entweder Javascript oder gar nichts.  Beides waere
-schade: wer den Bericht ausdruckt oder in einem hellen Fenster liest, will
-keinen schwarzen Kasten, und wer nachts misst, keinen weissen.
+The report is a single file that loads nothing later; a switch at run time
+would thus be either JavaScript or nothing at all.  Both would be a pity:
+whoever prints the report or reads it in a light window does not want a
+black box, and whoever measures at night does not want a white one.
 
-Darum drei Betriebsarten (:class:`~meteorscan.config.ReportConfig`):
+Hence three modes (:class:`~meteorscan.config.ReportConfig`):
 
 ``dark``
-    Wie bisher.  Eine Palette, ein Satz Diagramme.
+    As before.  One palette, one set of charts.
 ``light``
-    Heller Grund, dunkle Schrift.  Ebenfalls nur ein Satz.
+    Light background, dark text.  Also just one set.
 ``auto``
-    Beide Paletten als CSS-Variablen, umgeschaltet ueber
-    ``prefers-color-scheme``.  Die Diagramme sind Rasterbilder und koennen
-    nicht mitwandern - sie stecken deshalb doppelt im Bericht, und das CSS
-    blendet den falschen Satz aus.  Gemessen kosten alle Diagramme
-    zusammen 243 kB von 29,8 MB, also 0,84 Prozent; der Doppelsatz faellt
-    neben den Aufnahmen nicht ins Gewicht.
+    Both palettes as CSS variables, switched via
+    ``prefers-color-scheme``.  The charts are raster images and cannot
+    follow - they are therefore in the report twice, and the CSS hides
+    the wrong set.  Measured, all charts together take 243 kB of 29.8 MB,
+    that is 0.84 percent; next to the recordings the second set does not
+    matter.
 
-Die Farben sind nicht frei gewaehlt, sondern gegen den Kontrast geprueft -
-:func:`contrast` rechnet ihn nach WCAG aus, und der Selbsttest laesst
-nichts durch, was unter 4,5:1 fuer Text liegt.  Der Akzent ``#ff7300``
-kommt auf Weiss nur auf 2,73:1 und ist dort als Schriftfarbe unbrauchbar;
-die helle Palette nimmt darum ein abgedunkeltes Orange (``#b85000``,
-5,02:1 auf Weiss und 4,63:1 auf der Kachelflaeche).
+The colors are not chosen freely but checked for contrast - :func:`contrast`
+calculates it according to WCAG, and the self-test lets nothing pass that is
+below 4.5:1 for text.  The accent ``#ff7300`` reaches only 2.73:1 on white
+and is unusable there as a text color; the light palette therefore uses a
+darkened orange (``#b85000``, 5.02:1 on white and 4.63:1 on the tile
+surface).
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def _linear(value: float) -> float:
 
 
 def luminance(colour: str) -> float:
-    """Relative Helligkeit nach WCAG 2.1, 0 (schwarz) bis 1 (weiss)."""
+    """Relative luminance according to WCAG 2.1, 0 (black) to 1 (white)."""
     raw = colour.lstrip("#")[:6]
     rgb = [int(raw[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
     r, g, b = (_linear(v) for v in rgb)
@@ -44,7 +44,7 @@ def luminance(colour: str) -> float:
 
 
 def contrast(front: str, back: str) -> float:
-    """Kontrastverhaeltnis zweier Farben, 1:1 bis 21:1."""
+    """Contrast ratio of two colors, 1:1 to 21:1."""
     a, b = luminance(front), luminance(back)
     hi, lo = max(a, b), min(a, b)
     return (hi + 0.05) / (lo + 0.05)
@@ -52,46 +52,46 @@ def contrast(front: str, back: str) -> float:
 
 @dataclass(frozen=True)
 class Theme:
-    """Ein Satz Farben fuer HTML *und* Diagramme.
+    """One set of colors for HTML *and* charts.
 
-    Die Felder sind nach ihrer Rolle benannt, nicht nach ihrem Aussehen -
-    ``surface`` ist die erhabene Flaeche, ob sie nun heller oder dunkler
-    als der Grund ist.  Nur so laesst sich dieselbe Vorlage fuer beide
-    Paletten benutzen, ohne dass die Namen in der hellen luegen.
+    The fields are named after their role, not their looks - ``surface`` is
+    the raised area, whether it is lighter or darker than the background.
+    Only that way can the same template be used for both palettes without
+    the names lying in the light one.
     """
     name: str
-    #: Seitengrund und, in den Diagrammen, die Flaeche innerhalb der Achsen.
+    #: Page background and, in the charts, the area inside the axes.
     bg: str
-    #: Erhabene Flaechen: Kacheln, Diagrammrahmen, Aufnahmen.  Zugleich der
-    #: Grund der Diagramm-Figur ausserhalb der Achsen.
+    #: Raised areas: tiles, chart frames, recordings.  At the same time the
+    #: background of the chart figure outside the axes.
     surface: str
-    #: Noch eine Stufe: die kleinen Knoepfe an den Aufnahmen.
+    #: One more level: the small buttons on the recordings.
     surface2: str
-    #: Rahmen und Trennlinien.
+    #: Borders and dividing lines.
     line: str
-    #: Die feineren Trennlinien zwischen Tabellenzeilen.
+    #: The finer dividing lines between table rows.
     line_soft: str
-    #: Fliesstext.
+    #: Body text.
     text: str
-    #: Nebentext: Beschriftungen, Ueberschriften zweiter Ordnung.
+    #: Secondary text: labels, second-order headings.
     muted: str
-    #: Ereignisnummern, Fusszeile.
+    #: Event numbers, footer.
     faint: str
-    #: Der leiseste Hinweis, direkt ueber der Sichtbarkeitsgrenze.
+    #: The faintest hint, just above the limit of visibility.
     dim: str
-    #: Akzent - Verweise, Umrandung beim Ueberfahren, aktive Knoepfe.
+    #: Accent - links, border on hover, active buttons.
     accent: str
-    #: Schrift *auf* dem Akzent.
+    #: Text *on* the accent.
     on_accent: str
-    #: Erhabene Flaeche mit Deckkraft - die Blaetterknoepfe der Grossansicht
-    #: liegen darauf und sollen das Bild darunter durchscheinen lassen.
+    #: Raised area with opacity - the paging buttons of the large view lie
+    #: on it and should let the image below shine through.
     surface_veil: str
-    #: Grund der Grossansicht, mit Deckkraft am Ende.
+    #: Background of the large view, with the opacity at the end.
     veil: str
-    #: Schlagschatten unter dem grossen Bild.
+    #: Drop shadow below the large image.
     shadow: str
-    #: Farbe je Ereignisklasse.  Muss getrennt gefuehrt werden: die dunklen
-    #: Werte sind fast alle so hell, dass sie auf Weiss verschwinden.
+    #: Color per event class.  Has to be kept separately: the dark values
+    #: are almost all so light that they disappear on white.
     kinds: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -99,12 +99,12 @@ class Theme:
         return luminance(self.bg) < 0.5
 
     def with_accent(self, name: str) -> "Theme":
-        """Dieselbe Palette mit einer anderen Akzentfarbe.
+        """The same palette with a different accent color.
 
-        ``on_accent`` wird dabei neu bestimmt statt uebernommen: die
-        Schrift *auf* dem Akzent muss sich gegen ihn behaupten, und was
-        auf Orange richtig ist, ist es auf Violett nicht.  Gewaehlt wird
-        die kontrastreichere der beiden Grundfarben.
+        ``on_accent`` is determined anew instead of being kept: the text
+        *on* the accent has to hold its own against it, and what is right on
+        orange is not right on violet.  The one of the two base colors with
+        more contrast is chosen.
         """
         from dataclasses import replace
 
@@ -113,7 +113,7 @@ class Theme:
         return replace(self, accent=ton, on_accent=auf)
 
     def css_vars(self) -> str:
-        """Die Palette als CSS-Variablen, ohne umschliessenden Block."""
+        """The palette as CSS variables, without an enclosing block."""
         pairs = [
             ("bg", self.bg), ("surface", self.surface),
             ("surface2", self.surface2), ("line", self.line),
@@ -127,8 +127,8 @@ class Theme:
         return " ".join(f"--{k}: {v};" for k, v in pairs)
 
 
-#: Die bisherige Fassung, unveraendert - damit vorhandene Berichte beim
-#: Neuerzeugen gleich aussehen.
+#: The original version, unchanged - so that existing reports look the same
+#: when generated again.
 DARK = Theme(
     name="dark",
     bg="#14161a", surface="#1c1f25", surface2="#22262e",
@@ -143,9 +143,9 @@ DARK = Theme(
     },
 )
 
-#: Der helle Gegenpart.  Kein reines Weiss als Grund fuer die Kacheln: auf
-#: einer weissen Seite waeren sie unsichtbar, deshalb ist ``surface`` hier
-#: *dunkler* als ``bg`` - die Rolle bleibt, die Richtung dreht sich.
+#: The light counterpart.  No pure white as the background of the tiles: on
+#: a white page they would be invisible, which is why ``surface`` is
+#: *darker* than ``bg`` here - the role stays, the direction turns around.
 LIGHT = Theme(
     name="light",
     bg="#ffffff", surface="#f4f6f9", surface2="#e8ecf2",
@@ -162,19 +162,18 @@ LIGHT = Theme(
 
 THEMES = {"dark": DARK, "light": LIGHT}
 
-#: Waehlbare Akzentfarben, je Ton eine Fassung fuer dunkel und eine fuer
-#: hell.  Beide sind gesucht, nicht gegriffen: das Suchverfahren nimmt zu
-#: jedem Farbwinkel die *saettigste* Fassung, deren Kontrast auf der
-#: Kachelflaeche dem des bestehenden Orange entspricht (6,06:1 dunkel,
-#: 4,63:1 hell).  Dadurch wiegen alle acht optisch gleich schwer, und
-#: keine faellt unter 4,5:1 - auch nicht auf dem helleren der beiden
-#: Gruende, der jeweils die schaerfere Bedingung stellt.
+#: Selectable accent colors, for each hue one version for dark and one for
+#: light.  Both were searched for, not picked: for each hue the search takes
+#: the *most saturated* version whose contrast on the tile surface matches
+#: that of the existing orange (6.06:1 dark, 4.63:1 light).  That way all
+#: eight carry the same visual weight, and none falls below 4.5:1 - not even
+#: on the lighter of the two backgrounds, which sets the stricter condition
+#: in each case.
 #:
-#: Rot und Violett kommen bei voller Saettigung nicht auf dieses Niveau -
-#: ihre Eigenhelligkeit ist zu gering (Rot geht mit 0,2126 in die
-#: Leuchtdichte ein, Gruen mit 0,7152).  Sie sind darum im dunklen Schema
-#: entsaettigt, nicht abgedunkelt; das kostet Farbigkeit, aber nicht
-#: Lesbarkeit.
+#: Red and violet do not reach this level at full saturation - their own
+#: brightness is too low (red enters the luminance with 0.2126, green with
+#: 0.7152).  In the dark scheme they are therefore desaturated, not
+#: darkened; that costs color, but not legibility.
 ACCENTS: dict[str, tuple[str, str]] = {
     "orange":  ("#ff7300", "#b85000"),
     "blue":    ("#429eff", "#046ede"),
@@ -195,7 +194,7 @@ ACCENT_ALIASES = {
 
 
 def accent_name(name: str) -> str:
-    """Kanonischer Name einer Akzentfarbe; wirft bei unbekannten."""
+    """Canonical name of an accent color; raises for unknown ones."""
     key = (name or "orange").strip().lower()
     key = ACCENT_ALIASES.get(key, key)
     if key not in ACCENTS:
@@ -204,17 +203,17 @@ def accent_name(name: str) -> str:
             + ", ".join(ACCENTS))
     return key
 
-#: Betriebsarten, die ``[report] theme`` annimmt.
+#: Modes that ``[report] theme`` accepts.
 MODES = ("dark", "light", "auto")
 
 
 def resolve(mode: str, accent: str = "orange") -> tuple[Theme, Theme | None]:
-    """``(Grundpalette, Gegenpalette)`` zu einer Betriebsart.
+    """``(base palette, counter palette)`` for a mode.
 
-    Die Gegenpalette ist nur bei ``auto`` gesetzt; sie kommt ins CSS unter
-    ``prefers-color-scheme`` und bekommt einen zweiten Satz Diagramme.
-    Grund ist ``dark``: sagt ein Browser gar keine Vorliebe, bleibt der
-    Bericht so, wie er immer war.
+    The counter palette is set only for ``auto``; it goes into the CSS under
+    ``prefers-color-scheme`` and gets a second set of charts. The base is
+    ``dark``: if a browser states no preference at all, the report stays the
+    way it has always been.
     """
     ton = accent_name(accent)
     key = (mode or "dark").strip().lower()

@@ -1,9 +1,9 @@
-"""Beobachtungsabdeckung aus dem Spektrogramm-Archiv.
+"""Observation coverage from the spectrogram archive.
 
-Ohne diese Angabe laesst sich eine Stunde ohne Empfaenger nicht von einer
-Stunde ohne Meteore unterscheiden - und genau daraus entstehen falsche
-Aktivitaetskurven.  Die Ereignisliste taugt dafuer nicht: sie weiss nur, wann
-etwas passiert ist, nicht wann beobachtet wurde.
+Without this, an hour without a receiver cannot be told from an hour without
+meteors - and precisely that produces wrong activity curves.  The event list
+is no good for it: it only knows when something happened, not when there was
+observation.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from ..archive.reader import find_archives
 
 
 def from_archive(target: str | Path) -> dict[tuple[date, int], float]:
-    """Anteil je (Tag, Stunde), der tatsaechlich aufgezeichnet wurde."""
+    """Share of each (day, hour) that was actually recorded."""
     seconds: dict[tuple[date, int], float] = {}
     for path in find_archives(target):
         meta = read_sidecar(path)
@@ -28,8 +28,8 @@ def from_archive(target: str | Path) -> dict[tuple[date, int], float]:
         row_rate = float(meta["row_rate"])
         data = np.memmap(path, dtype=dtype, mode="r", shape=(rows,))
         times = np.asarray(data["t"], dtype=np.float64)
-        # Zeitstempel je Zeile stehen im Archiv - Luecken zaehlen dadurch
-        # korrekt als nicht beobachtet, statt die Stunde zu fuellen.
+        # The archive holds a time stamp per row - gaps thus count correctly
+        # as not observed instead of filling the hour.
         hours = (times // 3600).astype(np.int64)
         for hour_index, count in zip(*np.unique(hours, return_counts=True)):
             stamp = datetime.fromtimestamp(int(hour_index) * 3600,

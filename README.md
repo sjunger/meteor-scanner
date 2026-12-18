@@ -6,6 +6,11 @@ Stand: Signalkette, Anzeige, Detektor, automatische Ereignisaufzeichnung,
 fortlaufendes Archiv mit Neuauswertung, Langzeitreihe des Noise Floor,
 Stromueberwachung und Auswertung mit Colorgramm. Am RTL-SDR Blog V4 gemessen.
 
+**Handbuch fuer Anwender (PDF):**
+[English](docs/meteorscan-manual-en.pdf) |
+[Deutsch](docs/meteorscan-handbuch-de.pdf). Quellen und Bauskript liegen in
+`docs/manual/`.
+
 ## Installation
 
 ```bash
@@ -434,7 +439,7 @@ Stunde eine Datei, je Zeile ein float64-Zeitstempel und ein uint8 je Bin
 
 ```bash
 .venv/bin/python -m meteorscan --source rtl --archive archive --headless
-.venv/bin/python -m meteorscan --replay archive/2026-08-21 --threshold 11
+.venv/bin/python -m meteorscan --replay archive/2026-08-21 --threshold 16
 .venv/bin/python -m meteorscan --stats
 ```
 
@@ -1554,13 +1559,34 @@ Betriebssystem beisteuert: Treiber, Startobjekt, Wachhalten, Beenden.
 | `--make-app` erzeugt | `Meteor-Scanner.app` | `meteor-scanner.desktop` + PNG | nichts - Verknuepfung von Hand |
 | Icon | `.icns` im Paket | PNG neben der `.desktop` | `.ico` aus `--make-icon` |
 | `--make-app-awake` | `caffeinate -is -w $$` | `systemd-inhibit --what=idle:sleep` | nicht umgesetzt |
-| kopflos beenden | `pkill -INT -f meteorscan` | dasselbe | kein SIGINT; Strg-C im Fenster |
-| Stand | gemessen | gebaut, nicht gemessen | nicht umgesetzt |
+| kopflos beenden | `pkill -INT -f "meteorscan.*--headless"` | dasselbe | kein SIGINT; Strg-C im Fenster |
+| Stand | gemessen | im Container geprueft, ohne echten Stick | ungetestet |
 
-Die letzte Zeile ist die wichtigste: **entwickelt und geprueft ist das hier
-auf macOS.** Der Linux-Zweig erzeugt eine `.desktop`-Datei, die dem Format
-entspricht, ist aber auf keinem Linux gelaufen. Windows kennt der Code nur
-als Fehlermeldung mit einem Hinweis.
+Entwickelt und im Dauerbetrieb ist das hier auf macOS. Stand der uebrigen
+Plattformen am 18.12.2026:
+
+| Plattform | Stand |
+| --- | --- |
+| Linux ARM64 | Debian 13, Python 3.13: voller Selbsttest gruen |
+| Linux AMD64 | Ubuntu 24.04, Python 3.12, emuliert: Selbsttest ohne die drei zeitkritischen Gruppen gruen |
+| Raspberry Pi 5 | **ungetestet**, rechnerisch etwa 7 % eines Kerns |
+| Raspberry Pi 4 | **ungetestet**, rechnerisch etwa 16-22 % eines Kerns |
+| Windows | **ungetestet** |
+
+Auf beiden Linux-Varianten liefen ausserdem: das Startobjekt ueber
+`gio launch`, das Beenden per SIGINT bis zum Schliessen des Empfaengers, das
+Fenster unter X11 und die Weboberflaeche; `desktop-file-validate` und
+`systemd-analyze verify` sind ohne Beanstandung. Der Stick war dabei ein
+Platzhalter, der Rauschen in Echtzeit liefert - USB und Treiber sind also
+**nicht** geprueft.
+
+Die Pi-Werte sind hochgerechnet: kopflos mit Archiv gemessen 1,18 % eines
+M6-Kerns unter Linux ARM64, umgelegt mit dem Einzelkern-Wert aus Geekbench 6
+(M6 rund 4650, Pi 5 rund 764, Pi 4 je nach Quelle 247 bis 340). Nicht
+enthalten sind die Ereignisbilder und der Prozess `rtl_sdr`. Auf 0,21 Kern
+gedrosselt - so viel leisten die vier Kerne eines Pi 4 nach dem schlechteren
+Wert zusammen - hielt der Scanner Echtzeit. Noetig ist ein 64-Bit-System; fuer
+32 Bit gibt es keine fertigen Pakete von NumPy und SciPy.
 
 **Linux.** Zwei Dinge sind beim RTL-Stick anders als unter macOS. Erstens
 belegt der Kernel ihn beim Einstecken als DVB-Empfaenger; das Modul muss
@@ -1572,7 +1598,9 @@ echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/no-rtl-dvb.conf
 
 Zweitens braucht der Zugriff ohne `sudo` eine udev-Regel - das Paket
 `rtl-sdr` bringt sie ueblicherweise als `/lib/udev/rules.d/60-librtlsdr.rules`
-schon mit. Die erzeugte `.desktop`-Datei gehoert nach
+schon mit. Fuer den RTL-SDR Blog V4 muss das Paket 2.0.1 oder neuer sein
+(Debian 13, Ubuntu 24.04). Das Fenster braucht `libxcb-cursor0`, die Glocke
+`libva2` und `libpulse0`. Die erzeugte `.desktop`-Datei gehoert nach
 `~/.local/share/applications/`; ob sie in Ordnung ist, sagt
 `desktop-file-validate`. Auf einem Raspberry Pi laeuft der Scanner sinnvoll
 nur kopflos - dafuer muss PyQt6 gar nicht installiert sein (siehe unten).

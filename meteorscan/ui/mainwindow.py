@@ -1,4 +1,4 @@
-"""Hauptfenster: Bedienleiste, Wasserfall, Statuszeile."""
+"""Main window: toolbar, waterfall, status line."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -41,8 +41,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.status = self.statusBar()
         self.status.showMessage(pipeline.describe())
-        # Die Richtung zum Sender aendert sich nicht - sie gehoert also nicht
-        # in die halbsekuendlich neu gebaute Meldung, sondern fest an den Rand.
+        # The direction to the transmitter does not change - so it does not
+        # belong in the message rebuilt every half second but fixed at the
+        # edge.
         if cfg.station.lat is not None and cfg.station.lon is not None:
             from ..adsb.geometry import Site, heading
             h = heading(Site(cfg.station.lat, cfg.station.lon,
@@ -61,17 +62,17 @@ class MainWindow(QtWidgets.QMainWindow):
             self.status.addPermanentWidget(label)
 
         self._set_levels_from_ui()
-        # Was vor dem Fenster gezaehlt wurde, ist keine Neuigkeit mehr.
+        # What was counted before the window is no longer news.
         self._events_seen = pipeline.get_stats().events_total
 
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self._tick)
-        self.timer.start(40)                      # 25 Hz Bildaufbau
+        self.timer.start(40)                      # redraw at 25 Hz
         self.status_timer = QtCore.QTimer(self)
         self.status_timer.timeout.connect(self._update_status)
         self.status_timer.start(500)
 
-    # -- Bedienleiste -----------------------------------------------------
+    # -- Toolbar -----------------------------------------------------------
     def _build_controls(self) -> QtWidgets.QWidget:
         bar = QtWidgets.QWidget()
         row = QtWidgets.QHBoxLayout(bar)
@@ -133,10 +134,10 @@ class MainWindow(QtWidgets.QMainWindow):
         return bar
 
     def _build_alarm(self) -> QtWidgets.QWidget:
-        """Die Glocke - Hinweiston bei einem Ereignis, an oder aus.
+        """The bell - alert sound on an event, on or off.
 
-        Sie steht rechts aussen, abgesetzt von den Anzeigereglern: die
-        anderen Knoepfe aendern, was man *sieht*, dieser nicht.
+        It is at the far right, set apart from the display controls: the
+        other buttons change what one *sees*, this one does not.
         """
         from .alarm import Alarm, bell_icon
 
@@ -157,8 +158,8 @@ class MainWindow(QtWidgets.QMainWindow):
         an = self.alarm.enabled
         self.alarm_btn.setIcon(self._bell_on if an else self._bell_off)
         if not self.alarm.available:
-            # Stumm, aber sichtbar stumm: ein Knopf, der nichts tut und so
-            # aussieht wie einer, der etwas tut, ist schlimmer als keiner.
+            # Silent, but visibly silent: a button that does nothing and
+            # looks like one that does is worse than none.
             self.alarm_btn.setEnabled(False)
             self.alarm_btn.setToolTip(
                 tr("No alert sound possible - ") + (self.alarm.error or "?"))
@@ -172,13 +173,13 @@ class MainWindow(QtWidgets.QMainWindow):
     def _on_alarm(self, checked: bool) -> None:
         self.alarm.enabled = checked
         self._update_bell()
-        # Beim Einschalten einmal anschlagen: sonst weiss man erst beim
-        # naechsten Meteor, ob der Ton ueberhaupt herauskommt - und der
-        # kann eine Stunde auf sich warten lassen.
+        # Strike once when switching on: otherwise one learns only with the
+        # next meteor whether the sound comes out at all - and that can be
+        # an hour away.
         if checked:
             self.alarm.play()
 
-    # -- Callbacks --------------------------------------------------------
+    # -- Callbacks ---------------------------------------------------------
     def _on_pause(self, checked: bool) -> None:
         self.view.paused = checked
         self.pause_btn.setText(tr("Resume") if checked else "Pause")
@@ -205,9 +206,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _update_status(self) -> None:
         st = self.pipeline.get_stats()
-        # Flanke statt Ereignisliste: der Zaehler ist genau der Wert, der
-        # in der Statuszeile steht, und ein halbsekuendlicher Blick darauf
-        # fasst einen Schauer zu einem Ton zusammen, statt zu rattern.
+        # An edge instead of a list of events: the counter is exactly the
+        # value in the status line, and looking at it every half second
+        # merges a shower into one sound instead of rattling.
         if st.events_total > self._events_seen:
             self._events_seen = st.events_total
             self.alarm.play()
@@ -224,9 +225,9 @@ class MainWindow(QtWidgets.QMainWindow):
             parts.insert(3, tr("Events {events_total} ({events_written} "
                                "rec.)", events_total=st.events_total,
                                events_written=st.events_written))
-        # Der abgeschlossene Minutenwert neben dem gleitenden Mittel: er
-        # steht still, waehrend "Rauschen" jeder Stoerung folgt, und ist
-        # damit der Wert, an dem sich eine Drift ablesen laesst.
+        # The completed value for the minute next to the moving average: it
+        # stands still while "Noise" follows every disturbance, and is thus
+        # the value from which a drift can be read.
         if st.noise_floor_db:
             parts.insert(2, f"Floor {st.noise_floor_db:6.1f} dBFS")
         archive = self.pipeline.archive
@@ -249,7 +250,7 @@ class MainWindow(QtWidgets.QMainWindow):
             parts.append(st.last_error)
         self.status.showMessage("   |   ".join(parts))
 
-    def closeEvent(self, event) -> None:  # noqa: N802 (Qt-Stil)
+    def closeEvent(self, event) -> None:  # noqa: N802 (Qt style)
         self.timer.stop()
         self.status_timer.stop()
         self.pipeline.stop()

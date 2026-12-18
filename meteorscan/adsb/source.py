@@ -1,11 +1,10 @@
-"""Flugzeugpositionen von dump1090/readsb.
+"""Aircraft positions from dump1090/readsb.
 
-Gelesen wird ``aircraft.json`` - entweder ueber HTTP von einem laufenden
-dump1090 oder aus einer Datei.  Die Datei-Variante ist nicht nur zum Testen
-da: eine mitgeschnittene Aufzeichnung laesst sich damit spaeter erneut gegen
-die Ereignisse halten.
+``aircraft.json`` is read - either over HTTP from a running dump1090 or from
+a file.  The file variant is not only there for testing: with it a recorded
+log can be compared with the events again later.
 
-Es wird nur die Standardbibliothek benutzt - kein zusaetzliches Paket noetig.
+Only the standard library is used - no additional package needed.
 """
 from __future__ import annotations
 
@@ -29,9 +28,9 @@ class Aircraft:
     callsign: str
     lat: float
     lon: float
-    alt: float             # m ueber MSL
-    speed: float           # m/s ueber Grund
-    track: float           # Grad
+    alt: float             # m above MSL
+    speed: float           # m/s over ground
+    track: float           # degrees
     climb: float           # m/s
     timestamp: float
 
@@ -50,7 +49,7 @@ class Aircraft:
                            self.climb)
 
     def at(self, when: float) -> np.ndarray:
-        """Position zum Zeitpunkt ``when``, geradlinig fortgeschrieben."""
+        """Position at the time ``when``, projected in a straight line."""
         return self.ecef() + self.velocity_ecef() * (when - self.timestamp)
 
 
@@ -63,7 +62,7 @@ def _number(entry: dict, *names) -> float | None:
 
 
 def parse(payload: dict, fallback_time: float | None = None) -> list[Aircraft]:
-    """``aircraft.json`` auswerten - dump1090-fa, readsb und tar1090."""
+    """Parse ``aircraft.json`` - dump1090-fa, readsb and tar1090."""
     now = payload.get("now")
     if not isinstance(now, (int, float)):
         now = fallback_time if fallback_time is not None else time.time()
@@ -72,7 +71,7 @@ def parse(payload: dict, fallback_time: float | None = None) -> list[Aircraft]:
         lat = _number(entry, "lat", "latitude")
         lon = _number(entry, "lon", "longitude")
         if lat is None or lon is None:
-            continue                      # ohne Position nutzlos
+            continue                      # useless without a position
         alt = _number(entry, "alt_geom", "alt_baro", "altitude")
         speed = _number(entry, "gs", "speed", "tas")
         track = _number(entry, "track", "true_heading", "heading")
@@ -91,7 +90,7 @@ def parse(payload: dict, fallback_time: float | None = None) -> list[Aircraft]:
 
 
 class AdsbSource:
-    """Fragt die Positionen im Hintergrund ab und haelt sie vor."""
+    """Polls the positions in the background and keeps them ready."""
 
     def __init__(self, source: str, interval: float = 1.0,
                  history: float = 300.0, timeout: float = 2.0) -> None:
@@ -107,7 +106,7 @@ class AdsbSource:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
-    # -- Lebenszyklus -----------------------------------------------------
+    # -- Life cycle --------------------------------------------------------
     def start(self) -> None:
         if self._thread is not None:
             return
@@ -127,15 +126,15 @@ class AdsbSource:
             self.poll()
             self._stop.wait(self.interval)
 
-    # -- Abfrage ----------------------------------------------------------
+    # -- Polling -----------------------------------------------------------
     def fetch(self) -> dict:
         if self.source.startswith(("http://", "https://")):
             with urllib.request.urlopen(self.source, timeout=self.timeout) as fh:
                 return json.loads(fh.read().decode("utf-8", "replace"))
-        return json.loads(Path(self.source).read_text())
+        return json.loads(Path(self.source).read_text(encoding="utf-8"))
 
     def poll(self) -> int:
-        """Einmal abfragen; gibt die Zahl der Flugzeuge zurueck."""
+        """Poll once; returns the number of aircraft."""
         try:
             payload = self.fetch()
         except (OSError, urllib.error.URLError, ValueError) as exc:
@@ -151,7 +150,7 @@ class AdsbSource:
         return len(planes)
 
     def at(self, when: float, max_age: float = 30.0) -> list[Aircraft]:
-        """Flugzeuge zum gesuchten Zeitpunkt - die zeitlich naechste Abfrage."""
+        """Aircraft at the requested time - from the poll closest in time."""
         with self._lock:
             if not self.snapshots:
                 return []

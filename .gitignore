@@ -36,3 +36,5 @@ noise.png
 build/
 dist/
 *.egg-info/
+# The manual: its text is HTML, its pictures are JPEG
+!docs/manual/*.html

@@ -1,9 +1,9 @@
-"""RTL-SDR ueber das ``rtl_sdr``-Kommandozeilenwerkzeug.
+"""RTL-SDR via the ``rtl_sdr`` command line tool.
 
-Bewusst per Subprozess statt ueber ``pyrtlsdr``: das Homebrew-``librtlsdr``
-(osmocom-Original) kennt einige Symbole des rtl-sdr-blog-Forks nicht, an denen
-die Python-Bindings schon beim Import scheitern.  Das Binary funktioniert
-dagegen mit jeder Variante der Bibliothek.
+Deliberately by subprocess instead of ``pyrtlsdr``: the Homebrew
+``librtlsdr`` (osmocom original) lacks some symbols of the rtl-sdr-blog
+fork, and the Python bindings already fail on import because of that.  The
+binary, however, works with every variant of the library.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 
@@ -64,7 +65,7 @@ class RtlSdrSource(Source):
             cmd += ["-p", str(self.cfg.ppm)]
         if self.cfg.gain is not None:
             cmd += ["-g", f"{self.cfg.gain:g}"]
-        cmd.append("-")           # IQ nach stdout
+        cmd.append("-")           # IQ to stdout
         return cmd
 
     def _enable_bias_tee(self) -> None:
@@ -77,26 +78,28 @@ class RtlSdrSource(Source):
                        capture_output=True, check=False)
 
     def stop(self) -> None:
-        # Der Lesethread haengt im blockierenden readinto und wuerde das
-        # Stop-Flag erst nach dem naechsten vollstaendigen Block sehen.  Erst
-        # den Subprozess beenden - dann liefert readinto EOF und der Thread
-        # laeuft sauber aus.  Ohne das bleibt rtl_sdr am Leben und belegt
-        # weiter das USB-Geraet.
+        # The reader thread sits in the blocking readinto and would see the
+        # stop flag only after the next complete block.  End the subprocess
+        # first - then readinto returns EOF and the thread finishes cleanly.
+        # Without this, rtl_sdr stays alive and keeps the USB device
+        # occupied.
         self._stop.set()
+        if os.name == "nt":
+            # Windows knows no SIGINT for a subprocess.  There the reader
+            # thread ends by itself after the next chunk and closes the
+            # pipe, see _terminate_by_pipe.  A source that has stalled does
+            # not get that far; _terminate then ends it from here.
+            super().stop()
+            self._terminate()
+            return
         self._terminate()
         super().stop()
 
     def _run(self) -> None:
         tool = find_tool("rtl_sdr")
         if tool is None:
-            import sys
-            hint = {"darwin": "brew install rtl-sdr",
-                    "linux": "sudo apt install rtl-sdr",
-                    "win32": ("unpack the rtl-sdr binaries and put them "
-                             "into the PATH, set the driver to WinUSB with "
-                             "Zadig"),
-                    }.get(sys.platform, "install the rtl-sdr package")
-            raise RuntimeError(f"rtl_sdr not found. This helps: {hint}")
+            raise RuntimeError("rtl_sdr not found. This helps: "
+                               + install_hint())
         if self.cfg.bias_tee:
             self._enable_bias_tee()
 
@@ -118,22 +121,24 @@ class RtlSdrSource(Source):
                     chunk = self._proc.stdout.readinto(view[got:])
                     if not chunk:
                         if self._stop.is_set():
-                            return          # regulaeres Beenden
+                            return          # regular end
                         raise RuntimeError(
                             "rtl_sdr exited: " + " | ".join(self._stderr))
                     got += chunk
-                # uint8 offset binary -> komplex, zentriert auf 0
+                    if os.name == "nt" and self._stop.is_set():
+                        return              # see stop()
+                # uint8 offset binary -> complex, centered on 0
                 iq = np.frombuffer(raw, dtype=np.uint8).astype(np.float32)
                 iq = (iq - 127.5) * (1.0 / 127.5)
                 block = iq[0::2] + 1j * iq[1::2]
-                # Die ersten Bloecke sind unbrauchbar - Tuner und Regelung
-                # schwingen noch ein, gemessen lag die Leistung dort 14 dB zu
-                # tief.  Wuerden sie in die Rauschstatistik des Detektors
-                # laufen, startete er mit einem verdorbenen Noise Floor.
+                # The first blocks are unusable - tuner and gain control are
+                # still settling, measured the power there was 14 dB too
+                # low.  If they went into the noise statistics of the
+                # detector, it would start with a corrupted noise floor.
                 if skip > 0:
                     skip -= 1
                     continue
-                # Zeitstempel des ersten Samples des Blocks
+                # Time stamp of the first sample of the block
                 self.emit(block.astype(np.complex64),
                           time.time() - BLOCK_SECONDS)
         finally:
@@ -149,17 +154,20 @@ class RtlSdrSource(Source):
                 self._stderr.append(text)
 
     def _terminate(self) -> None:
-        """rtl_sdr geordnet beenden.
+        """End rtl_sdr in an orderly way.
 
-        Reihenfolge und Geduld sind hier wichtig: ``rtl_sdr`` faengt SIGINT ab
-        und bricht damit die laufenden USB-Transfers sauber ab.  Ein SIGKILL
-        mittendrin laesst den Stick dagegen in einem Zustand zurueck, aus dem
-        er sich nur durch Aus- und Einstecken befreien laesst - danach
-        antwortet der Tuner nicht mehr auf dem I2C-Bus.  Deshalb erst SIGINT
-        und reichlich Zeit, SIGKILL nur als letztes Mittel.
+        Order and patience matter here: ``rtl_sdr`` catches SIGINT and then
+        aborts the running USB transfers cleanly.  A SIGKILL in the middle,
+        however, leaves the dongle in a state from which only unplugging and
+        replugging frees it - after that the tuner no longer answers on the
+        I2C bus.  Hence SIGINT first and plenty of time, SIGKILL only as a
+        last resort.
         """
         proc, self._proc = self._proc, None
         if proc is None:
+            return
+        if os.name == "nt":
+            self._terminate_by_pipe(proc)
             return
         for sig, patience in ((signal.SIGINT, 5.0), (signal.SIGTERM, 3.0)):
             if proc.poll() is not None:
@@ -178,11 +186,41 @@ class RtlSdrSource(Source):
         proc.wait(timeout=2.0)
 
 
+    def _terminate_by_pipe(self, proc: subprocess.Popen) -> None:
+        """End rtl_sdr by closing its output - the way for Windows.
+
+        ``rtl_sdr`` reacts to a failed write like to Ctrl-C: it cancels the
+        running USB transfers and closes the device.  ``terminate()`` on
+        Windows is a hard kill and therefore only the last resort.  The pipe
+        stays open while another thread still reads from it, because closing
+        it would then block.
+        """
+        if proc.stdout is not None and not self.stuck:
+            proc.stdout.close()
+            try:
+                proc.wait(timeout=5.0)
+                return
+            except subprocess.TimeoutExpired:
+                pass
+        self._stderr.append("rtl_sdr does not respond - terminated")
+        proc.kill()
+        proc.wait(timeout=2.0)
+
+
+def install_hint() -> str:
+    """How to get the rtl-sdr tools on this system."""
+    return {"darwin": "brew install rtl-sdr",
+            "linux": "sudo apt install rtl-sdr",
+            "win32": ("unpack the rtl-sdr binaries and put them into the "
+                      "PATH, set the driver to WinUSB with Zadig"),
+            }.get(sys.platform, "install the rtl-sdr package")
+
+
 def probe_devices() -> str:
-    """Kurzer Hardware-Check ueber ``rtl_test``."""
+    """Short hardware check via ``rtl_test``."""
     tool = find_tool("rtl_test")
     if tool is None:
-        return "rtl_test not found (brew install rtl-sdr)"
+        return f"rtl_test not found ({install_hint()})"
     proc = subprocess.run([tool, "-t"], capture_output=True, text=True,
                           timeout=15, check=False)
     return (proc.stdout + proc.stderr).strip()

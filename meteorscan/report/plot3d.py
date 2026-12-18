@@ -1,13 +1,12 @@
-"""Dreidimensionale Ansicht eines einzelnen Ereignisses.
+"""Three-dimensional view of a single event.
 
-Gedacht fuer die wenigen Ereignisse, die heraussstechen - ein kraeftiges
-overdense-Echo sieht als Gebirge sofort nach dem aus, was es ist.  Fuer
-Grenzfaelle taugt die Darstellung nicht: was 13 dB ueber dem Rauschen liegt,
-bleibt auch in 3D eine Beule im Teppich.  Dafuer sind die Schnitte in
-``spectro.png`` da.
+Meant for the few events that stand out - as a mountain range, a strong
+overdense echo immediately looks like what it is.  The view is no good for
+borderline cases: what lies 13 dB above the noise stays a bump in the carpet
+in 3D as well.  That is what the cuts in ``spectro.png`` are for.
 
-Die Daten kommen aus dem Spektrogramm-Archiv, nicht aus dem Ereignisordner:
-dort liegt nur die Spur, hier das ganze Band ueber die ganze Zeit.
+The data comes from the spectrogram archive, not from the event folder:
+there is only the track there, here the whole band over the whole time.
 """
 from __future__ import annotations
 
@@ -19,41 +18,41 @@ import numpy as np
 from ..i18n import tr
 from ..archive.reader import ArchiveReader, find_archives
 
-#: Blickwinkel (Hoehe, Drehung) in Grad.  Steil genug, dass die Struktur
-#: eines Echos in der Zeit-Frequenz-Ebene lesbar wird, flach genug, dass sich
-#: die Hoehe noch bequem ablesen laesst: aus flacher Sicht verschwindet eine
-#: Dopplerdrift hinter dem eigenen Kamm, aus sehr steiler die Hoehe selbst.
+#: Viewing angle (elevation, rotation) in degrees.  Steep enough for the
+#: structure of an echo in the time-frequency plane to be readable, flat
+#: enough for the height to be read comfortably: from a flat view a Doppler
+#: drift disappears behind its own ridge, from a very steep one the height
+#: itself.
 VIEW = (55.0, -62.0)
-#: Bezugswinkel fuer die Streckung der Hoehenachse - der flache Blick, fuer
-#: den das Kantenverhaeltnis unten gewaehlt wurde.  Bewusst getrennt von
-#: :data:`VIEW`: sonst verschoebe eine andere Vorgabe stillschweigend die
-#: Geometrie aller anderen Winkel mit.
+#: Reference angle for stretching the height axis - the flat view for which
+#: the aspect ratio below was chosen.  Deliberately separate from
+#: :data:`VIEW`: otherwise a different default would silently shift the
+#: geometry of all other angles as well.
 REF_ELEV = 34.0
-#: Zielgroesse des Gitters je Achse.  Bewusst groesser als das Band breit ist
-#: (819 Bins): bei den ueblichen Fenstern wird dann gar nicht zusammengefasst,
-#: und das Zusammenfassen - mit allem, was es kostet - greift erst bei sehr
-#: langen Fenstern.  900 x 900 rendert matplotlib in rund drei Sekunden.
+#: Target size of the grid per axis.  Deliberately larger than the band is
+#: wide (819 bins): with the usual windows nothing is merged at all then,
+#: and merging - with everything it costs - sets in only for very long
+#: windows.  matplotlib renders 900 x 900 in about three seconds.
 GRID = 900
 NOISE_Q = 0.25
-#: Vergroesserung der Zeichnung innerhalb der Achse.
+#: Magnification of the drawing within the axes.
 ZOOM = 1.25
-#: Kantenlaenge der laengeren Grundflaechenachse.
+#: Edge length of the longer axis of the base.
 AXIS_LEN = 2.3
-#: Groesstes zugelassenes Kantenverhaeltnis der Grundflaeche.  Ein volles
-#: Band ueber 20 s hat 819 Bins auf 235 Zeilen; massstabsgetreu waere die
-#: Zeitachse dann ein Streifen.
+#: Largest permitted aspect ratio of the base.  A full band over 20 s has
+#: 819 bins by 235 rows; true to scale, the time axis would be a strip.
 RATIO_CAP = 2.6
 
 
 def _shrink_max(a: np.ndarray, target: int, axis: int) -> np.ndarray:
-    """Achse zusammenfassen - ueber das **Maximum**, nicht den Mittelwert.
+    """Merge along an axis - by the **maximum**, not the mean.
 
-    Ein Meteor steht in ein bis drei von ueber achthundert Bins.  Wer acht
-    davon mittelt, druckt ihn um mehrere dB herunter; das Maximum haelt seine
-    Hoehe.  Der Preis ist ein hoeherer Rauschteppich - auch dessen Ausreisser
-    ueberleben.  Fuer den Kontrast ist das ungefaehr ein Nullsummenspiel,
-    entscheidend ist der andere Punkt: gemittelt kann ein schmaler Gipfel
-    ganz verschwinden, mit dem Maximum nie.
+    A meteor is in one to three of more than eight hundred bins.  Averaging
+    eight of them pushes it down by several dB; the maximum keeps its
+    height.  The price is a higher noise carpet - its outliers survive as
+    well.  For the contrast this is roughly a zero-sum game, the other point
+    is decisive: averaged, a narrow peak can disappear entirely, with the
+    maximum never.
     """
     n = a.shape[axis]
     if n <= target:
@@ -69,46 +68,46 @@ def _shrink_max(a: np.ndarray, target: int, axis: int) -> np.ndarray:
     return a.reshape(shape).max(axis=axis + 1)
 
 
-#: Wie viel Umgebung ein zugeschnittenes Fenster mitnimmt, als Vielfaches der
-#: Ausdehnung des Ereignisses - je Seite.  1.0 heisst: das Ereignis in der
-#: Mitte, links und rechts noch einmal dieselbe Laenge.  Ohne diesen Rand
-#: liesse sich nicht sehen, dass ringsum nichts ist, und genau das ist die
-#: Aussage.
+#: How much surroundings a cropped window includes, as a multiple of the
+#: extent of the event - per side.  1.0 means: the event in the middle, the
+#: same length once more to the left and right.  Without this margin one
+#: could not see that there is nothing all around, and exactly that is the
+#: message.
 PAD = 1.0
-#: Untergrenzen des Zuschnitts.  Bei 11.7 Zeilen/s und 1.46 Hz je Bin bleiben
-#: damit rund 47 Zeilen und 68 Bins stehen - darunter wird die Flaeche so
-#: grobmaschig, dass die Facetten mehr ins Auge fallen als das Ereignis.
+#: Lower limits of the crop.  With 11.7 rows/s and 1.46 Hz per bin this
+#: leaves about 47 rows and 68 bins - below that the surface gets so coarse
+#: that the facets catch the eye more than the event.
 MIN_SPAN = 4.0
 MIN_BW = 100.0
-#: Zeitfenster, aus dem der Noise Floor geschaetzt wird - unabhaengig davon,
-#: wie viel gezeigt wird.
+#: Time window from which the noise floor is estimated - independent of how
+#: much is shown.
 #:
-#: Der Flur wird je Bin als unteres Quantil ueber die Zeit geschaetzt, und
-#: diese Schaetzung braucht Zeilen.  Gemessen an einer echten Nacht streut sie
-#: ueber die Bins um 1.44 dB, wenn nur 53 Zeilen zur Verfuegung stehen, aber
-#: nur um 0.50 dB bei 703 - und da der wahre Flur ueber hundert Hertz
-#: praktisch konstant ist, ist diese Streuung reiner Schaetzfehler.  Auf der
-#: Flaeche sieht er aus wie Struktur: ein zerklueftetes Rauschgebirge, in dem
-#: einzelne Bins um mehrere dB zu hoch stehen, weil ihr Flur zu tief geraten
-#: ist.  Ein zugeschnittenes Fenster wuerde sich das selbst einbrocken.
+#: The floor is estimated per bin as a low quantile over time, and this
+#: estimate needs rows.  Measured on a real night, it scatters over the bins
+#: by 1.44 dB if only 53 rows are available, but by only 0.50 dB with 703 -
+#: and since the true floor is practically constant over a hundred hertz,
+#: this scatter is pure estimation error.  On the surface it looks like
+#: structure: a rugged mountain range of noise in which single bins stand
+#: several dB too high because their floor came out too low.  A cropped
+#: window would do this to itself.
 FLOOR_SPAN = 60.0
 
 
 def fit(duration: float, f_min: float, f_max: float, pad: float = PAD,
         min_span: float = MIN_SPAN,
         min_bw: float = MIN_BW) -> tuple[float, float, float]:
-    """Fenster aus der Ausdehnung des Ereignisses: (Spanne, Mitte, Breite).
+    """Window from the extent of the event: (span, center, width).
 
-    Ein festes Fenster von 20 s und 1200 Hz zeigt ein typisches Echo als
-    Nadel: gemessen an den eigenen Daten dauert ein underdense-Echo 0.8 bis
-    1.5 s und ist 2 bis 12 Hz breit - das sind 4 Prozent der Zeitachse und
-    ein Prozent der Frequenzachse.  Man sieht, *dass* da etwas ist, aber
-    nicht, wie es aussieht.
+    A fixed window of 20 s and 1200 Hz shows a typical echo as a needle:
+    measured on the own data, an underdense echo lasts 0.8 to 1.5 s and is 2
+    to 12 Hz wide - that is 4 percent of the time axis and one percent of
+    the frequency axis.  One sees *that* there is something, but not what it
+    looks like.
 
-    Zugeschnitten steht dasselbe Echo ueber der halben Flaeche, und Anstieg,
-    Abfall und Dopplerdrift werden lesbar.  Der Preis ist eine grobere
-    Flaeche - die Zeilenrate des Archivs ist ja dieselbe -, aber das ist die
-    tatsaechliche Aufloesung der Messung und keine Verschlechterung.
+    Cropped, the same echo covers half the surface, and rise, decay and
+    Doppler drift become readable.  The price is a coarser surface - the row
+    rate of the archive is the same, after all -, but that is the actual
+    resolution of the measurement and no degradation.
     """
     span = max(min_span, duration * (1.0 + 2.0 * pad))
     centre = (f_min + f_max) / 2.0
@@ -119,20 +118,20 @@ def fit(duration: float, f_min: float, f_max: float, pad: float = PAD,
 def window(target: str | Path, t_center: float, span: float,
            bw: float | None = None, f_center: float = 0.0
            ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Fenster aus dem Archiv holen: (Zeiten, Leistungen, Frequenzen).
+    """Fetch a window from the archive: (times, powers, frequencies).
 
-    ``f_center`` verschiebt den Frequenzausschnitt.  Ohne das laege er immer
-    um 0 Hz, und ein Echo bei -400 Hz fiele bei jedem schmalen Band heraus -
-    also gerade dann, wenn man genau hinsehen will.
+    ``f_center`` shifts the frequency section.  Without it, it would always
+    lie around 0 Hz, and an echo at -400 Hz would drop out with every narrow
+    band - precisely when one wants to look closely.
     """
     half = span / 2.0
     for path in find_archives(target):
         reader = ArchiveReader(path)
         if reader.rows == 0:
             continue
-        # Erst die Zeitstempel, dann - und nur bei einem Treffer - die Daten.
-        # Umgekehrt kostete jede uebersprungene Stunde eine ganze Sekunde,
-        # und ein Tagesbericht mit einem Dutzend Bildern eine halbe Minute.
+        # First the time stamps, then - and only on a hit - the data. The
+        # other way round, every skipped hour would cost a full second, and
+        # a daily report with a dozen images half a minute.
         stamps = reader.times()
         if not (stamps[0] - 1 <= t_center <= stamps[-1] + 1):
             continue
@@ -153,12 +152,11 @@ def window(target: str | Path, t_center: float, span: float,
 def noise_floor(target: str | Path, t_center: float, bw: float | None = None,
                 f_center: float = 0.0,
                 span: float = FLOOR_SPAN) -> np.ndarray | None:
-    """Flur je Bin aus einem breiten Zeitfenster - fuer :func:`render`.
+    """Floor per bin from a wide time window - for :func:`render`.
 
-    Getrennt vom gezeigten Ausschnitt, damit der Zuschnitt die Schaetzung
-    nicht verschlechtert (siehe :data:`FLOOR_SPAN`).  Gibt ``None`` zurueck,
-    wenn das Archiv den Zeitpunkt nicht abdeckt - dann schaetzt ``render``
-    wie bisher aus dem, was es hat.
+    Separate from the section shown, so that cropping does not degrade the
+    estimate (see :data:`FLOOR_SPAN`).  Returns ``None`` if the archive does
+    not cover the time - then ``render`` estimates from what it has.
     """
     try:
         _, power, _ = window(target, t_center, span, bw, f_center)
@@ -174,16 +172,16 @@ def figure(times: np.ndarray, power: np.ndarray, freqs: np.ndarray,
            t_zero: float | None = None,
            mark: tuple[float, float] | None = None, dark: bool = False,
            floor: np.ndarray | None = None, zoom: float = ZOOM):
-    """Flaeche zeichnen.  Hoehe ist der Stoerabstand, nicht der Rohpegel.
+    """Draw the surface.  The height is the SNR, not the raw level.
 
-    Der Rohpegel traegt die Schraeglage des Bandes und den absoluten
-    Empfangspegel mit sich - beides sagt ueber das Ereignis nichts und macht
-    zwei Bilder unvergleichbar.  Ueber dem Rauschen ist die Hoehe dagegen
-    genau die Groesse, um die es geht.
+    The raw level carries the tilt of the band and the absolute reception
+    level - both say nothing about the event and make two images impossible
+    to compare.  Above the noise, however, the height is exactly the
+    quantity in question.
 
-    ``floor`` nimmt eine anderswo gewonnene Flurschaetzung entgegen - siehe
-    :func:`noise_floor`.  Ohne sie wird aus den uebergebenen Daten geschaetzt,
-    was bei einem kurzen Ausschnitt merklich ungenauer ist.
+    ``floor`` accepts a floor estimate obtained elsewhere - see
+    :func:`noise_floor`.  Without it the floor is estimated from the data
+    passed, which is noticeably less accurate for a short section.
     """
     import matplotlib
     matplotlib.use("Agg")
@@ -205,10 +203,10 @@ def figure(times: np.ndarray, power: np.ndarray, freqs: np.ndarray,
     x = np.linspace(freqs[0], freqs[-1], snr.shape[1])
     xx, yy = np.meshgrid(x, y)
 
-    # Nach unten am Median abschneiden.  Die Ausreisser des Rauschens nach
-    # *unten* tragen keine Information, reichen aber bis -25 dB; ungekappt
-    # bilden sie einen Vorhang und verbrauchen den halben Hoehenbereich, den
-    # das Ereignis braucht.  Nach oben wird nichts angetastet.
+    # Cut off at the median towards the bottom.  The *downward* outliers of
+    # the noise carry no information but reach down to -25 dB; uncut, they
+    # form a curtain and use up half of the height range the event needs.
+    # Nothing is touched towards the top.
     base = float(np.median(snr))
     snr = np.maximum(snr, base)
 
@@ -218,9 +216,9 @@ def figure(times: np.ndarray, power: np.ndarray, freqs: np.ndarray,
     fig = plt.figure(figsize=(13.0, 6.4), dpi=110)
     ax = fig.add_subplot(projection="3d")
     if dark:
-        # Schwarzer Grund: das untere Ende von inferno ist selbst fast
-        # schwarz, der Rauschteppich verliert sich darin und der Gipfel
-        # steht frei.  Genau davon lebt die klassische Darstellung.
+        # Black background: the lower end of inferno is almost black itself,
+        # the noise carpet gets lost in it and the peak stands free.  That
+        # is precisely what the classic view lives on.
         fig.patch.set_facecolor("black")
         ax.set_facecolor("black")
         for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
@@ -233,33 +231,33 @@ def figure(times: np.ndarray, power: np.ndarray, freqs: np.ndarray,
                     rstride=1, cstride=1, linewidth=0, antialiased=False,
                     shade=False)
     if mark is not None:
-        # Duenner Pfahl am Ort des Ereignisses - in 3D findet man ihn sonst
-        # nicht wieder.
+        # Thin pole at the location of the event - in 3D one would not find
+        # it again otherwise.
         mf, mt = mark
         ax.plot([mf, mf], [mt, mt], [base, top], color="#39ff14", lw=1.0,
                 alpha=0.9)
 
     ax.set_xlim(float(x[0]), float(x[-1]))
     ax.set_ylim(float(y[0]), float(y[-1]))
-    # Etwas Luft unter die Flaeche.  Ihr Boden liegt nach dem Kappen genau
-    # auf ``base`` - und damit auf derselben Hoehe wie die untere Achsenlinie.
-    # Beide streiten sich dann Pixel fuer Pixel darum, wer vorne liegt, und
-    # die Achse erscheint gestrichelt.  Ein Prozentspalt entscheidet den
-    # Streit, ohne dass die Flaeche sichtbar schwebt.
+    # Some air below the surface.  After cutting, its bottom lies exactly on
+    # ``base`` - and thus at the same height as the lower axis line. The two
+    # then fight pixel by pixel over who is in front, and the axis appears
+    # dashed.  A gap of one percent settles the fight without the surface
+    # visibly floating.
     ax.set_zlim(base - 0.04 * (top - base), top)
-    # Wenige Teilstriche auf runden Werten.  Die Vorgabe richtet sich nach der
-    # Achsenlaenge in Zoll und setzt bei einem zugeschnittenen Fenster ueber
-    # ein Dutzend Striche - dann steht mehr Beschriftung im Bild als Flaeche,
-    # und Werte wie 17.5 dB lesen sich wie eine Genauigkeit, die keine ist.
-    # Je steiler der Blick, desto kuerzer erscheint die Hoehenachse - bei 75
-    # Grad ist sie nur noch ein knappes Drittel so lang wie bei 34.  Ohne
-    # weniger Striche stehen die dB-Werte dann uebereinander.
+    # Few ticks at round values.  The default goes by the axis length in
+    # inches and sets more than a dozen ticks for a cropped window - then
+    # there is more labeling in the picture than surface, and values like
+    # 17.5 dB read like a precision that is none. The steeper the view, the
+    # shorter the height axis appears - at 75 degrees it is only just under
+    # a third as long as at 34.  Without fewer ticks the dB values would
+    # then lie on top of each other.
     z_bins = 5 if view[0] < 50 else (4 if view[0] < 68 else 3)
     for axis, integer, nbins in ((ax.xaxis, True, 5), (ax.yaxis, False, 5),
                                  (ax.zaxis, True, z_bins)):
-        # 2.5 gehoert dazu: ohne sie bekommt das volle Band von 1200 Hz nur
-        # drei Striche (-500, 0, 500), mit ihr fuenf.  Auf die schmalen
-        # Fenster wirkt sie sich nicht aus.
+        # 2.5 belongs here: without it the full band of 1200 Hz gets only
+        # three ticks (-500, 0, 500), with it five.  It has no effect on the
+        # narrow windows.
         axis.set_major_locator(
             MaxNLocator(nbins=nbins, steps=[1, 2, 2.5, 5, 10],
                         integer=integer))
@@ -267,25 +265,24 @@ def figure(times: np.ndarray, power: np.ndarray, freqs: np.ndarray,
     ax.set_ylabel(tr("Time / s"), labelpad=12)
     ax.set_zlabel("SNR / dB", labelpad=6)
     ax.view_init(elev=view[0], azim=view[1])
-    # Die Flaeche gross ziehen.  Eine 3D-Achse haelt von sich aus reichlich
-    # Abstand nach allen Seiten: gemessen trugen nur 12 Prozent der Pixel
-    # Daten, der Rest war Rand und Beschriftung.  Beides zusammen - die Achse
-    # ueber die ganze Figur und der Zoom innerhalb der Achse - bringt das auf
-    # 21 Prozent.  Mehr als 1.4 lohnt nicht: die Flaeche wird dann nicht mehr
-    # groesser, nur das Bild.
-    # Die Hoehe waechst mit dem Blickwinkel mit - aber nur zur Haelfte.  Voll
-    # ausgeglichen (mit 1/cos) waere die Flaeche bei 75 Grad ein Turm; gar
-    # nicht ausgeglichen verschwindet die Hoeheninformation, um die es geht.
+    # Make the surface large.  A 3D axis by itself keeps plenty of distance
+    # on all sides: measured, only 12 percent of the pixels carried data,
+    # the rest was margin and labels.  Both together - the axes over the
+    # whole figure and the zoom within the axes - bring that to 21 percent.
+    # More than 1.4 is not worth it: then the surface no longer gets larger,
+    # only the image. The height grows with the viewing angle - but only by
+    # half.  Fully compensated (with 1/cos) the surface would be a tower at
+    # 75 degrees; not compensated at all, the height information disappears,
+    # which is what this is about.
     stretch = min(2.0, float(np.sqrt(
         np.cos(np.radians(REF_ELEV))
         / max(np.cos(np.radians(view[0])), 0.05))))
-    # Die Grundflaeche bekommt das Kantenverhaeltnis der Messung: eine
-    # Wasserfallzeile wird so lang gezeichnet wie ein Frequenzbin breit.  Ein
-    # festes Verhaeltnis hing sonst vom Zuschnitt ab - bei einem schmalen
-    # Fenster traf es zufaellig zu (1.53 gezeichnet gegen 1.48 in Zellen),
-    # bei einem Echo mit Dopplerhub lag es um Faktor 2 daneben (1.53 gegen
-    # 3.09), und dasselbe Ereignis sah je nach Fenster laenger oder breiter
-    # aus, als es ist.
+    # The base gets the aspect ratio of the measurement: a waterfall row is
+    # drawn as long as a frequency bin is wide.  A fixed ratio would
+    # otherwise depend on the crop - for a narrow window it happened to be
+    # right (1.53 drawn against 1.48 in cells), for an echo with a Doppler
+    # span it was off by a factor of 2 (1.53 against 3.09), and the same
+    # event looked longer or wider than it is, depending on the window.
     ratio = snr.shape[1] / max(snr.shape[0], 1)
     ratio = min(max(ratio, 1.0 / RATIO_CAP), RATIO_CAP)
     side_x, side_y = ((AXIS_LEN, AXIS_LEN / ratio) if ratio >= 1.0
@@ -302,10 +299,10 @@ def figure(times: np.ndarray, power: np.ndarray, freqs: np.ndarray,
 
 
 def render(path: str | Path, *args, fmt: str | None = None, **kwargs):
-    """Wie :func:`figure`, aber gleich in eine Datei.
+    """Like :func:`figure`, but straight into a file.
 
-    ``path`` darf auch ein offener Puffer sein - dann ``fmt="png"`` setzen.
-    Der Tagesbericht braucht die Bytes, nicht die Datei.
+    ``path`` may also be an open buffer - then set ``fmt="png"``. The daily
+    report needs the bytes, not the file.
     """
     import matplotlib.pyplot as plt
 

@@ -1,4 +1,4 @@
-"""Stundenraten aus der Ereignisdatenbank."""
+"""Hourly rates from the event database."""
 from __future__ import annotations
 
 import sqlite3
@@ -8,25 +8,25 @@ from pathlib import Path
 
 import numpy as np
 
-#: Was als Meteor zaehlt.  Stoerungen und Flugzeuge bleiben draussen.
+#: What counts as a meteor.  Interference and aircraft stay out.
 METEOR_KINDS = ("underdense", "overdense", "head_echo")
 
 
 @dataclass
 class HourlyCounts:
-    """Zaehlungen als Tage x 24 Stunden."""
+    """Counts as days x 24 hours."""
     days: list[date]
     matrix: np.ndarray           # shape (len(days), 24), int
     kinds: tuple[str, ...]
-    #: Anteil je (Tag, Stunde), der aufgezeichnet wurde - 0 bis 1.  Ohne
-    #: diese Angabe sieht eine Stunde ohne Empfaenger aus wie eine Stunde
-    #: ohne Meteore.
+    #: Share of each (day, hour) that was recorded - 0 to 1.  Without this,
+    #: an hour without a receiver looks like an hour without meteors.
     coverage: np.ndarray = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
         if self.coverage is None:
-            # Ohne Archiv bleibt nur die Annahme: an Tagen mit Ereignissen
-            # wurde beobachtet.  Grob, aber besser als alles als null zu zeigen.
+            # Without an archive only the assumption remains: on days with
+            # events there was observation.  Rough, but better than showing
+            # everything as zero.
             self.coverage = np.ones((len(self.days), 24), dtype=float)
 
     @property
@@ -34,7 +34,7 @@ class HourlyCounts:
         return self.coverage > 0.05
 
     def with_coverage(self, table: dict) -> "HourlyCounts":
-        """Abdeckung aus dem Archiv uebernehmen."""
+        """Take over the coverage from the archive."""
         coverage = np.zeros((len(self.days), 24), dtype=float)
         for i, day in enumerate(self.days):
             for hour in range(24):
@@ -46,7 +46,7 @@ class HourlyCounts:
         return int(self.matrix.sum())
 
     def month_slice(self, year: int, month: int) -> "HourlyCounts":
-        """Nur die Tage eines Monats, luecklos von 1 bis Monatsende."""
+        """Only the days of one month, without gaps from 1 to the end."""
         first = date(year, month, 1)
         last = (date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1))
         days = [first + timedelta(days=i) for i in range((last - first).days + 1)]

@@ -1,0 +1,380 @@
+<section class="cover">
+<img class="logo" src="../../assets/logo-light.png" alt="meteorscan">
+<h1>Handbuch</h1>
+<p class="sub">Meteore hören mit einem RTL-SDR-Empfänger: einrichten, beobachten, auswerten</p>
+<img class="hero" src="img/window-de.jpg" alt="">
+<p class="meta">Version {{version}} &middot; {{date}}<br>Freie Software unter der GNU GPL, Version 3 oder später</p>
+</section>
+
+<nav id="toc"><h2 class="plain">Inhalt</h2>{{toc}}</nav>
+
+<h1 id="intro">Was meteorscan macht</h1>
+<p>Ein Meteor hinterlässt in rund 100&nbsp;km Höhe eine Spur aus ionisierter Luft. Für Sekundenbruchteile, manchmal viele Sekunden lang, wirft diese Spur Funkwellen zurück. Wird sie von einem Sender weit hinter dem Horizont angestrahlt, ist er an Ihrer Station kurz zu hören: ein <b>Ping</b>. Das funktioniert bei Tageslicht, unter Wolken und rund um die Uhr.</p>
+<p>meteorscan nutzt das französische Weltraumradar <b>GRAVES</b>, das ununterbrochen auf 143,050&nbsp;MHz sendet. Das Programm</p>
+<ul>
+<li>zeigt das empfangene Band live als <b>Wasserfall</b>,</li>
+<li><b>erkennt</b> Echos selbst und sortiert Flugzeuge und Störungen aus,</li>
+<li>speichert jeden Meteor mit <b>Bild, Ton und Messwerten</b>,</li>
+<li>macht daraus <b>Tagesberichte, Statistiken und Diagramme</b>, auch im Browser.</li>
+</ul>
+<h2>Der schnellste Weg durch dieses Handbuch</h2>
+<table class="steps"><tr><th>Sie möchten&nbsp;&hellip;</th><th>Lesen Sie</th></tr>
+<tr><td>nur einmal hineinschauen, ohne Empfänger</td><td>{{ref:install}}, dann {{ref:sim}}</td></tr>
+<tr><td>eine Station einrichten</td><td>{{ref:install}} bis {{ref:night}}, der Reihe nach</td></tr>
+<tr><td>verstehen, was aufgezeichnet wurde</td><td>{{ref:events}}</td></tr>
+<tr><td>Ergebnisse auf Handy oder Tablet ansehen</td><td>{{ref:web}}</td></tr>
+<tr><td>ein Problem lösen</td><td>{{ref:trouble}}</td></tr></table>
+<div class="note"><b>Alle Zeiten sind UTC.</b> Meteorbeobachter rechnen weltweit in UTC, das Programm auch. In Deutschland geht UTC im Winter eine Stunde nach, im Sommer zwei.</div>
+
+<h1 id="need">Was Sie brauchen</h1>
+<table><tr><th>Teil</th><th>Hinweise</th></tr>
+<tr><td>Empfänger</td><td>Ein RTL-SDR-Stick. Entwickelt und gemessen wurde mit dem RTL-SDR Blog V4.</td></tr>
+<tr><td>Antenne</td><td>Eine Antenne für das 2-m-Band, zum Beispiel eine kleine Yagi oder eine logarithmisch-periodische Antenne, möglichst im Freien. Wohin sie zeigen muss, sagt Ihnen meteorscan ({{ref:connect}}).</td></tr>
+<tr><td>Rechner</td><td>Jeder aktuelle. In unseren Messungen brauchte meteorscan weniger als 10&nbsp;% eines Prozessorkerns.</td></tr>
+<tr><td>USB-Kabel</td><td>Ein gutes. Ein schlechtes Kabel verursachte in einem Test zehn Aussetzer in zwanzig Minuten.</td></tr>
+<tr><td>Speicherplatz</td><td>Rund 840&nbsp;MB am Tag, wenn das Archiv eingeschaltet ist ({{ref:night}}), dazu 1 bis 2&nbsp;MB je Meteor.</td></tr></table>
+<h2>Betriebssysteme</h2>
+<table class="os"><tr><th>System</th><th>Stand</th></tr>
+<tr><td>macOS</td><td>Hier entwickelt und geprüft; alles in diesem Handbuch gilt.</td></tr>
+<tr><td>Linux auf PCs (AMD64)</td><td>Software geprüft unter Ubuntu 24.04, mit nachgebildetem Empfänger statt echtem Stick.</td></tr>
+<tr><td>Linux auf ARM64</td><td>Software geprüft unter Debian 13, ebenfalls mit nachgebildetem Empfänger.</td></tr>
+<tr><td>Raspberry&nbsp;Pi&nbsp;5</td><td><b>Ungetestet.</b> Rechnerisch braucht der Empfang ohne Fenster etwa 7&nbsp;% eines seiner vier Kerne.</td></tr>
+<tr><td>Raspberry&nbsp;Pi&nbsp;4</td><td><b>Ungetestet.</b> Rechnerisch etwa 16 bis 22&nbsp;% eines Kerns. Am besten ohne Fenster betreiben ({{ref:special}}).</td></tr>
+<tr><td>Windows</td><td><b>Ungetestet.</b> Es gibt kein Startobjekt, keinen Hintergrunddienst und kein Wachhalten.</td></tr></table>
+
+<h1 id="install">Installation</h1>
+<p>Sie brauchen Python 3.11 oder neuer. Entpacken Sie den Projektordner an einen Ort Ihrer Wahl und öffnen Sie ein Terminal <b>in diesem Ordner</b>. Alle Befehle in diesem Handbuch werden dort eingegeben.</p>
+<h2>macOS</h2>
+<p>Mit dem Paketmanager <a href="https://brew.sh">Homebrew</a>:</p>
+<pre>brew install rtl-sdr python@3.12
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt</pre>
+<h2>Linux</h2>
+<pre>sudo apt install rtl-sdr python3-venv libxcb-cursor0 \
+    libva2 libpulse0
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt</pre>
+<p>Das gilt für PCs (AMD64) und für ARM64-Rechner gleichermaßen. Sie brauchen Debian 13, Ubuntu 24.04, Raspberry Pi OS auf Basis von Debian 13 oder etwas Neueres. Deren Paket <code>rtl-sdr</code> unterstützt auch den <b>RTL-SDR Blog V4</b>; dafür ist Version 2.0.1 oder neuer nötig.</p>
+<p>Linux hält RTL-Sticks für Fernsehempfänger. Sperren Sie diesen Treiber einmal und stecken Sie den Stick danach neu ein:</p>
+<pre>echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/no-rtl-dvb.conf</pre>
+<h2>Windows</h2>
+<p>Ersetzen Sie mit dem Programm Zadig den Fernsehtreiber des Sticks durch WinUSB, und installieren Sie die rtl-sdr-Werkzeuge so, dass <code>rtl_sdr</code> gefunden wird. Schreiben Sie in den folgenden Befehlen <code>.venv\Scripts\python.exe</code> statt <code>.venv/bin/python</code>.</p>
+<div class="tip"><b>Hat es geklappt?</b> Der Selbsttest prüft den ganzen Signalweg und braucht keinen Empfänger:<pre>.venv/bin/python -m meteorscan --selftest</pre></div>
+
+<h1 id="sim">Erster Start ohne Empfänger</h1>
+<p>Ohne weitere Angaben startet meteorscan mit einem eingebauten <b>Simulator</b>. Er erzeugt künstliche Meteore und Flugzeuge und eignet sich gut, um das Fenster kennenzulernen:</p>
+<pre>.venv/bin/python -m meteorscan</pre>
+<p>Mehr Betrieb, 60 Meteore je Minute:</p>
+<pre>.venv/bin/python -m meteorscan --meteor-rate 60</pre>
+<p>Simulierte Ereignisse landen im Ordner <code>events-sim/</code>. Sie mischen sich nie mit echten Beobachtungen.</p>
+<div class="warn"><b>Schön, aber nicht echt.</b> Erscheinen jede Minute viele makellose Meteore, läuft der Simulator. Echter Empfang ist viel ruhiger. Wie Sie umschalten, steht in {{ref:config}}.</div>
+
+<h1 id="config">Die eigene Station einrichten</h1>
+<p>Alle Einstellungen stehen in einer Textdatei. Kopieren Sie die Vorlage:</p>
+<pre>cp config.example.toml config.toml</pre>
+<p>Öffnen Sie <code>config.toml</code> in einem Texteditor. Für den Anfang genügen diese Einträge, alles andere kann bleiben, wie es ist:</p>
+<pre>source = "rtl"              # ganz oben: den Stick benutzen
+
+[station]
+beacon  = "GRAVES"
+name    = "Max Mustermann"  # erscheint im Tagesbericht
+qth     = "Musterstadt"
+locator = "JO40IC"
+lat     = 50.11             # Nord ist positiv
+lon     = 8.68              # Ost ist positiv
+alt     = 40.0              # Meter über dem Meer
+
+[archive]
+enabled = true              # empfohlen, siehe "Über Nacht beobachten"
+
+[ui]
+language = "de"             # "en" oder "de"
+
+[web]
+log = "scanner.log"</pre>
+<ul>
+<li><code>source</code> muss <b>über</b> der ersten Zeile in eckigen Klammern stehen. Fehlt der Eintrag, ergänzen Sie ihn.</li>
+<li>Die Gruppen in eckigen Klammern gibt es in der Datei schon. Ändern Sie die Einträge dort, statt eine Gruppe ein zweites Mal anzulegen.</li>
+<li>Geben Sie immer <b>beide</b> Koordinaten an. Ein halber Standort wird verworfen, und das Programm meldet das beim Start.</li>
+<li>Was Sie leer lassen, fehlt einfach im Bericht.</li>
+</ul>
+<p>Starten Sie das Programm von jetzt an mit Ihrer Konfiguration:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml</pre>
+<div class="tip"><b>Sprache.</b> <code>language</code> schaltet Fenster, Webseiten, Tagesbericht und Diagramme um. Voreingestellt ist Englisch. Meldungen im Terminal sind immer englisch. Bereits aufgezeichnete Bilder behalten ihre Sprache.</div>
+
+<h1 id="connect">Antenne und Empfänger</h1>
+<h2>1. Den Stick prüfen</h2>
+<pre>.venv/bin/python -m meteorscan --probe</pre>
+<p>Die Ausgabe sollte Ihren Stick nennen. Wird kein Gerät gefunden, hilft {{ref:trouble}} weiter.</p>
+<h2>2. Die Antenne ausrichten</h2>
+<pre>.venv/bin/python -m meteorscan --config config.toml --heading</pre>
+<p>Für die Beispielstation lautet die Antwort:</p>
+<pre class="out">GRAVES 218.3 deg (SW), 385 km, scattering point 26 deg high</pre>
+<p>Die erste Zahl ist die rechtweisende Richtung: 0 ist Nord, 90 Ost, 180 Süd, 270 West. Die letzte Zahl ist der Höhenwinkel. Meteore reflektieren in rund 100&nbsp;km Höhe auf halber Strecke zwischen Sender und Station. Neigen Sie die Antenne wenn möglich um diesen Winkel nach oben.</p>
+<h2>3. Den Empfang starten</h2>
+<pre>.venv/bin/python -m meteorscan --config config.toml</pre>
+<p>In den ersten 8&nbsp;Sekunden bleibt der Detektor stumm und misst das Rauschen. Danach ist Geduld gefragt: Außerhalb von Meteorströmen sind einige Echos je Stunde normal.</p>
+<h2>4. Die Verstärkung</h2>
+<p>Die Vorgabe von 40&nbsp;dB wurde mit einem RTL-SDR Blog V4 an einer logarithmisch-periodischen Antenne gemessen. Sie kostet nur 0,12&nbsp;dB Empfindlichkeit und lässt viel Reserve. Ändern Sie sie nur aus gutem Grund, etwa bei einem Vorverstärker oder einem starken Sender in der Nähe: <code>gain</code> in der Gruppe <code>[radio]</code>. Der Wert 0 ist unbrauchbar; für automatische Verstärkung gibt es <code>--agc</code>.</p>
+
+<h1 id="window">Das Fenster</h1>
+<figure class="wide"><img src="img/window-de.jpg" alt=""><figcaption>Das Fenster mit dem Simulator. Senkrechte Striche sind lange Meteorechos, die lange Kurve ist ein Flugzeug.</figcaption></figure>
+<p><b>Oben</b> steht das aktuelle Spektrum (grün) und der bisher höchste Wert je Frequenz (gelb, gepunktet). <b>Darunter</b> läuft der Wasserfall. Die neueste Zeile steht oben, ältere wandern nach unten. Waagerecht ist die Ablage von der Bake in Hertz aufgetragen, senkrecht die Zeit in UTC. Heller heißt stärker.</p>
+<h2>Kreise markieren erkannte Ereignisse</h2>
+<table><tr><th>Farbe</th><th>Bedeutung</th></tr>
+<tr><td><i class="dot" style="background:#fff;border-color:#888"></i> weiß</td><td>Underdense, ein kurzer Ping</td></tr>
+<tr><td><i class="dot" style="background:#ffd166"></i> gelb</td><td>Overdense, ein langes Echo</td></tr>
+<tr><td><i class="dot" style="background:#4cc9f0"></i> hellblau</td><td>Kopfecho</td></tr>
+<tr><td><i class="dot" style="background:#8d99ae"></i> grau</td><td>Flugzeug oder Störträger</td></tr>
+<tr><td><i class="dot" style="background:#c77dff"></i> violett</td><td>Breitbandstörung</td></tr></table>
+<h2>Bedienleiste</h2>
+<table><tr><th>Element</th><th>Wirkung</th></tr>
+<tr><td>Pause</td><td>Hält nur die Anzeige an. Empfang und Aufzeichnung laufen weiter.</td></tr>
+<tr><td>{{ui:Auto level}}, {{ui:bottom}}, {{ui:top}}</td><td>Helligkeitsbereich relativ zum Rauschen. Ein kleinerer Wert bei &bdquo;oben&ldquo; macht schwache Echos heller.</td></tr>
+<tr><td>{{ui:Colors}}</td><td>Farbtabelle des Wasserfalls.</td></tr>
+<tr><td>{{ui:Time depth}}</td><td>Wie viel Zeit in den Wasserfall passt, von 30 bis 600&nbsp;Sekunden.</td></tr>
+<tr><td>{{ui:Clear peak hold}}</td><td>Beginnt die gepunktete Linie neu.</td></tr>
+<tr><td>Glocke (ganz rechts)</td><td>Spielt bei jedem Ereignis einen Ping, voreingestellt aus. Sie klingelt auch bei Flugzeugen und Störungen. Dauerhaft an mit <code>alarm = true</code> in <code>[ui]</code>.</td></tr></table>
+<h2>Statuszeile</h2>
+<table><tr><th>Angabe</th><th>Bedeutung</th></tr>
+<tr><td>Rauschen, Floor</td><td>Rauschpegel jetzt und als Mittel der letzten vollen Minute.</td></tr>
+<tr><td>Peak</td><td>Stärkstes Signal der aktuellen Zeile in dB über dem Rauschen.</td></tr>
+<tr><td>{{ui:Events}}</td><td>Erkannte Ereignisse, in Klammern die gespeicherten.</td></tr>
+<tr><td>{{ui:Load}}</td><td>Benötigte Rechenzeit. Sie muss deutlich unter 100&nbsp;% bleiben.</td></tr>
+<tr><td>{{ui:Blocks}}, {{ui:Rows}} (-0)</td><td>Verarbeitete Daten. Die Zahl in Klammern zählt Verluste und sollte 0 bleiben.</td></tr>
+<tr><td>{{ui:NO DATA}} &hellip; s</td><td>Der Empfänger ist stehen geblieben. meteorscan startet ihn selbst neu.</td></tr></table>
+<p>Zum Beenden schließen Sie einfach das Fenster. Archiv und Datenbank werden dann sauber geschlossen.</p>
+
+<h1 id="events">Ereignisse verstehen</h1>
+<figure class="mid"><img src="img/overdense-de.jpg" alt=""><figcaption>Ein overdenser Geminide: 36,6&nbsp;dB über dem Rauschen, 3,5&nbsp;Sekunden lang.</figcaption></figure>
+<p>Das Bild eines Ereignisses hat drei Teile:</p>
+<ul>
+<li><b>Links oben:</b> ein Ausschnitt des Wasserfalls. Die gestrichelten Linien sind Anfang und Ende, der Kreis markiert die stärkste Stelle.</li>
+<li><b>Rechts:</b> die Stärke über der Zeit auf der Frequenz der stärksten Stelle. Der steile Anstieg und der langsamere Abfall sind typisch für Meteore.</li>
+<li><b>Unten:</b> das ganze Band im Augenblick der Spitze. Die rot gepunktete Linie zeigt den stärksten Wert, den das Rauschen an anderer Stelle erreicht. Ragt die Spitze nicht klar darüber hinaus, ist Skepsis angebracht.</li>
+</ul>
+<h2>Die Klassen</h2>
+<p>Das sind Faustregeln: Sie trennen zuverlässig kurz von lang, ordnen aber nicht jeden Einzelfall richtig ein.</p>
+<table><tr><th>Klasse</th><th>Regel</th><th>Was dahintersteckt</th></tr>
+<tr><td>Underdense</td><td>kürzer als 1,5&nbsp;s</td><td>Kleiner Meteor, dünne Spur: ein kurzer Ping. Mit Abstand am häufigsten.</td></tr>
+<tr><td>Overdense</td><td>ab 1,5&nbsp;s</td><td>Größerer Meteor, dichte Spur, die wie ein Spiegel reflektiert.</td></tr>
+<tr><td>Kopfecho</td><td>unter 0,6&nbsp;s, Frequenz ändert sich sehr schnell</td><td>Reflexion am Meteor selbst. Selten.</td></tr>
+<tr><td>Flugzeug</td><td>über 15&nbsp;s, Frequenz wandert um mehr als 60&nbsp;Hz</td><td>Zählt nicht als Meteor.</td></tr>
+<tr><td>Störträger</td><td>über 15&nbsp;s und unbewegt, oder immer wieder auf derselben Frequenz</td><td>Störung aus der Nachbarschaft. Zählt nicht.</td></tr>
+<tr><td>Breitbandstörung</td><td>das ganze Band hebt sich auf einmal</td><td>Schalter, Funken, Netzteile. Zählt nicht.</td></tr></table>
+<h2>Die Messwerte</h2>
+<table><tr><th>Wert</th><th>Bedeutung</th></tr>
+<tr><td>SNR</td><td>Stärke über dem Rauschen in dB. Ein Ereignis braucht mindestens 13&nbsp;dB.</td></tr>
+<tr><td>Dauer</td><td>Zeit über der Schwelle. Die Auflösung beträgt 0,085&nbsp;s.</td></tr>
+<tr><td>Spitzenfrequenz</td><td>Ablage von der Bake in Hz. Sie entsteht durch die Bewegung der Spur (Dopplereffekt) und durch den Fehler des Empfängers.</td></tr>
+<tr><td>Drift</td><td>Wie schnell sich die Frequenz ändert, in Hz je Sekunde.</td></tr></table>
+<h2>Wo die Dateien liegen</h2>
+<p>Jedes Ereignis bekommt einen eigenen Ordner, zum Beispiel <code>events/2026-12-15/065912_993/</code>:</p>
+<table><tr><th>Datei</th><th>Inhalt</th></tr>
+<tr><td><code>spectro.png</code></td><td>das oben beschriebene Bild</td></tr>
+<tr><td><code>audio.wav</code></td><td>der Klang des Echos, als Ton um 800&nbsp;Hz</td></tr>
+<tr><td><code>meta.json</code></td><td>alle Messwerte und Empfängereinstellungen</td></tr>
+<tr><td><code>iq.npz</code>, <code>trace.npz</code></td><td>Rohdaten für eigene Auswertungen</td></tr></table>
+<p>Die Liste aller Ereignisse steht in <code>events/events.db</code>, einer SQLite-Datenbank. Nehmen Sie den Ordner <code>events/</code> in Ihre Datensicherung auf: Er lässt sich nicht neu erzeugen.</p>
+
+<h1 id="night">Über Nacht beobachten</h1>
+<p>Meteorbeobachtung lebt von langen, ununterbrochenen Läufen. Die meisten sporadischen Meteore kommen in den frühen Morgenstunden.</p>
+<h2>Das Archiv einschalten</h2>
+<p>Mit <code>enabled = true</code> in <code>[archive]</code> zeichnet meteorscan fortlaufend den ganzen Wasserfall auf. Das hat zwei Vorteile:</p>
+<ul>
+<li><b>Ehrliche Raten.</b> Nur das Archiv zeigt, wann der Empfänger wirklich lief. Ohne es sieht ein Ausfall aus wie eine Stunde ohne Meteore.</li>
+<li><b>Eine zweite Chance.</b> Jede Nacht lässt sich später mit anderen Einstellungen neu auswerten ({{ref:more}}).</li>
+</ul>
+<p>Wird der Platz knapp, können Sie alte Tagesordner in <code>archive/</code> löschen; Ihre Ereignisse bleiben erhalten.</p>
+<h2>Ohne Fenster laufen lassen</h2>
+<pre>.venv/bin/python -m meteorscan --config config.toml --headless</pre>
+<p>Jedes Ereignis erscheint als Zeile im Terminal. <kbd>Strg</kbd>+<kbd>C</kbd> beendet den Lauf sauber.</p>
+<h2>Ein Startknopf für jede Nacht</h2>
+<p>Unter macOS entsteht damit das Programm <code>Meteor-Scanner.app</code>, unter Linux eine <code>.desktop</code>-Datei:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml --make-app . \
+    --make-app-log scanner.log --make-app-awake --headless</pre>
+<ul>
+<li><code>--make-app-awake</code> hält den Rechner wach, solange der Scanner läuft.</li>
+<li><code>--make-app-log</code> schreibt alle Meldungen in eine Datei. Tragen Sie denselben Namen unter <code>[web] log</code> ein.</li>
+<li>Ohne <code>--headless</code> öffnet der Knopf stattdessen das Fenster.</li>
+</ul>
+<p>Das Startobjekt verweist nur auf den Projektordner. Verschieben Sie den Ordner, erzeugen Sie es neu. Benutzen Sie nur eine Kopie davon.</p>
+<h2>Richtig beenden</h2>
+<table><tr><th>Läuft als</th><th>So beenden Sie</th></tr>
+<tr><td>Fenster</td><td>das Fenster schließen</td></tr>
+<tr><td>im Terminal</td><td><kbd>Strg</kbd>+<kbd>C</kbd>, auf dem Mac <kbd>Ctrl</kbd>+<kbd>C</kbd></td></tr>
+<tr><td>Startknopf ohne Fenster</td><td><code>pkill -INT -f "meteorscan.*--headless"</code></td></tr></table>
+<div class="warn"><b>Nicht gewaltsam beenden.</b> Ein harter Abbruch kostet die letzten Sekunden und kann den Stick in einen Zustand bringen, aus dem ihn nur Aus- und Einstecken befreit.</div>
+
+<h1 id="web">Die Weboberfläche</h1>
+<p>Die Weboberfläche zeigt alles im Browser, auch auf Handy und Tablet. Sie ist ein eigenes Programm, das nur liest. Sie können sie jederzeit starten und beenden, ohne den Empfang zu stören. Öffnen Sie ein zweites Terminal:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml --serve</pre>
+<p>Rufen Sie dann auf demselben Rechner <code>http://localhost:8143/</code> auf, oder von einem anderen Gerät im Heimnetz <code>http://rechnername.local:8143/</code>.</p>
+<figure class="wide"><img src="img/live-de.jpg" alt=""><figcaption>Die Seite Live. Zu jeder Zahl steht der Zeitraum, auf den sie sich bezieht.</figcaption></figure>
+<h2>Die vier Seiten</h2>
+<table><tr><th>Seite</th><th>Inhalt</th></tr>
+<tr><td>Live</td><td>Die letzten 24 Stunden: Empfängt der Scanner, wie viele Meteore, Noise Floor, die neuesten Aufnahmen. Aktualisiert sich selbst.</td></tr>
+<tr><td>Tage</td><td>Alle Tage mit Ereignissen. Ein Klick auf einen Tag zeigt seine Meteore und das Aussortierte.</td></tr>
+<tr><td>Statistik</td><td>Diagramme und Zahlen für einen beliebigen Zeitraum.</td></tr>
+<tr><td>Berichte</td><td>Alle Tagesberichte. Ein neuer entsteht auf Knopfdruck.</td></tr></table>
+<h2>Aufnahmen</h2>
+<p>Ein Klick auf ein Bild öffnet die Großansicht. Blättern Sie mit den Pfeiltasten, schließen Sie mit <kbd>Esc</kbd>. Die vier Symbole unter jeder Aufnahme zeigen die Messwerte, spielen den Ton ab, laden den Ton herunter und laden das Bild herunter. In der Großansicht übernehmen <kbd>i</kbd> und die Leertaste die ersten beiden.</p>
+<h2>Statistik</h2>
+<figure class="wide"><img src="img/statistics-de.jpg" alt=""><figcaption>Fünf Tage um das Maximum der Geminiden 2026.</figcaption></figure>
+<p>Wählen Sie Anfang und Ende, auf Wunsch mit vollen Stunden, oder einen der Knöpfe wie &bdquo;7&nbsp;Tage&ldquo;. Die Uhrzeiten gelten für Anfang und Ende des ganzen Zeitraums, nicht für jeden Tag darin. Für eine einzelne Nacht wählen Sie als Ende den Folgetag.</p>
+<table><tr><th>Diagramm</th><th>Beantwortet die Frage</th></tr>
+<tr><td>Verlauf</td><td>Wann kamen wie viele Meteore?</td></tr>
+<tr><td>Tage übereinander</td><td>Welche Stunden des Tages sind die stärksten?</td></tr>
+<tr><td>Colorgramm</td><td>Tage und Stunden auf einen Blick; Grau heißt nicht beobachtet.</td></tr>
+<tr><td>Verteilungen</td><td>Wie stark und wie lang sind die Echos?</td></tr>
+<tr><td>SNR und Dauer über die Zeit</td><td>Werden die Echos stärker und länger, wie bei einem Meteorstrom?</td></tr>
+<tr><td>Meteorstrom</td><td>Wie viele Meteore gehören wahrscheinlich zu einem bekannten Strom? Braucht Ihren Standort, mindestens 48 Stunden Messzeit und 50 Meteore, höchstens 31 Tage. Es ist eine Schätzung für die Summe; welcher einzelne Meteor zum Strom gehört, lässt sich nicht sagen.</td></tr>
+<tr><td>Aussortiert</td><td>Was wurde verworfen, und wann?</td></tr>
+<tr><td>Noise Floor</td><td>Liegt ein Einbruch am Empfänger oder am Himmel?</td></tr>
+<tr><td>Jahresvergleich</td><td>Derselbe Kalenderzeitraum in verschiedenen Jahren; erscheint ab dem zweiten Jahr.</td></tr></table>
+<p>Jedes Diagramm gibt es als PNG zum Herunterladen, die Zahlen dahinter als CSV. Auch die Monatsdateien für RMOB finden Sie dort ({{ref:more}}).</p>
+<h2>Bei der Anmeldung automatisch starten</h2>
+<pre>.venv/bin/python -m meteorscan --config config.toml --make-web-service</pre>
+<p>Das legt einen Hintergrunddienst an und zeigt den Befehl, der ihn einschaltet.</p>
+<div class="warn"><b>Nur für das Heimnetz.</b> Es gibt kein Passwort: Jeder in Ihrem Netz sieht die Seiten. Anfragen von außen werden abgewiesen. Geben Sie den Port nicht im Router frei.</div>
+
+<h1 id="report">Der Tagesbericht</h1>
+<figure class="rep"><img src="img/report-de.jpg" alt=""><figcaption>Der Anfang eines Tagesberichts.</figcaption></figure>
+<p>Der Tagesbericht fasst einen UTC-Tag in einer <b>einzigen HTML-Datei</b> zusammen: Kennzahlen, Tagesverlauf, Diagramme, alle Bilder und Töne. Er öffnet sich in jedem Browser auch ohne Netz und lässt sich so, wie er ist, archivieren oder weitergeben.</p>
+<p>Läuft die Weboberfläche, entsteht der Bericht des Vortags nach 00:15&nbsp;UTC von selbst. Im Terminal geht es so:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml --daily \
+    --daily-date yesterday --report-archive archive</pre>
+<p>Das Ergebnis liegt in <code>report/</code>. Ohne <code>--daily-date</code> gilt der letzte Tag mit Ereignissen; auch ein Datum wie <code>2026-12-14</code> ist möglich.</p>
+<table><tr><th>Option</th><th>Wirkung</th></tr>
+<tr><td><code>--daily-shots 60</code></td><td>Nur die 60 stärksten Aufnahmen. Ein voller Tag mit allem kann 66&nbsp;MB erreichen.</td></tr>
+<tr><td><code>--daily-no-audio</code></td><td>Ohne Ton.</td></tr>
+<tr><td><code>--daily-theme light</code></td><td>Hell statt dunkel; <code>auto</code> richtet sich nach dem System des Lesers.</td></tr>
+<tr><td><code>--daily-accent blue</code></td><td>Akzentfarbe: orange, blue, green, red, magenta, cyan, violet oder gray. Deutsche Namen gehen auch.</td></tr></table>
+<p>Farbschema und Akzentfarbe lassen sich in <code>[report]</code> dauerhaft einstellen, ein eigenes Logo in <code>[station] logo</code>. Die <b>Rate</b> im Bericht bezieht sich auf die wirklich beobachteten Stunden, nicht auf 24 Stunden.</p>
+<div class="note">Im Kopf des Berichts stehen Name, Ort und Koordinaten aus <code>[station]</code>. Denken Sie daran, bevor Sie einen Bericht veröffentlichen.</div>
+
+<h1 id="more">Weitere Auswertungen</h1>
+<h2>Colorgramm und RMOB-Datei</h2>
+<figure><img src="img/colorgramme-de.jpg" alt=""><figcaption>Colorgramm: eine Zeile je Tag, ein Feld je Stunde.</figcaption></figure>
+<pre>.venv/bin/python -m meteorscan --config config.toml --report \
+    --report-archive archive</pre>
+<p>Für jeden Monat entstehen das Colorgramm als Bild, eine Tabelle mit allen Stunden (CSV) und eine Datei für RMOB, die Sammlung von Radio-Meteorbeobachtungen auf rmob.org. RMOB veröffentlicht keine genaue Beschreibung seines Formats. Prüfen Sie die Datei deshalb vor einer Einreichung gegen die aktuellen Anforderungen.</p>
+<h2>Ein Ereignis in drei Dimensionen</h2>
+<figure class="small"><img src="img/event3d-de.jpg" alt=""><figcaption>Das stärkste Echo von oben als Gebirge.</figcaption></figure>
+<pre>.venv/bin/python -m meteorscan --config config.toml --plot3d best \
+    --plot3d-dark --report-archive archive</pre>
+<p><code>best</code> nimmt den stärksten Meteor. Sie können auch die Nummer angeben, die unter jeder Aufnahme steht, etwa <code>--plot3d 1073</code>. Das Archiv ist dafür nötig.</p>
+<h2>Eine Nacht neu auswerten</h2>
+<p>Das Archiv lässt sich erneut durch den Detektor schicken, hier mit einer strengeren Schwelle von 16&nbsp;dB. Nehmen Sie einen eigenen Ordner, damit nichts doppelt gezählt wird:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml \
+    --replay archive/2026-12-14 --threshold 16 --min-snr 16 --events replay</pre>
+<p>Dabei entstehen Bilder und Messwerte, aber kein Ton, denn im Archiv ist keiner. Vorsicht mit <b>niedrigeren</b> Schwellen: An einem Testtag lieferten 12&nbsp;dB statt 13 nicht 250, sondern 1.534 vermeintliche Meteore, 11&nbsp;dB sogar mehr als 13.000. Fast alle zusätzlichen sind Rauschen.</p>
+<h2>Verändert sich die Anlage?</h2>
+<p>meteorscan schreibt jede Minute den Noise Floor mit. Steigt er über Wochen, gehen unbemerkt schwache Meteore verloren, vielleicht wegen Wasser im Kabel oder einer neuen Störquelle. So zeichnen Sie die letzten 30 Tage:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml --noise --noise-days 30</pre>
+
+<h1 id="special">Besondere Fälle</h1>
+<h2>Eine andere Bake</h2>
+<p>Für einen anderen Sender genügen Einträge in drei Gruppen, zum Beispiel für <b>BRAMS</b> in Dourbes, Belgien:</p>
+<pre>[radio]
+signal_freq = 49_970_000.0
+tune_freq   = 49_968_000.0    # immer 2 kHz darunter
+
+[station]
+beacon = "BRAMS"
+
+[adsb]
+tx_lat = 50.0970
+tx_lon = 4.5880</pre>
+<p>Der Detektor wurde für GRAVES abgestimmt; bei anderen Baken sind seine Schwellen ungeprüft. Benutzen Sie je Bake eigene Ordner für Ereignisse und Archiv.</p>
+<h2 id="pi">Raspberry Pi und Linux ohne Bildschirm</h2>
+<p>Nehmen Sie ein Raspberry Pi OS mit 64 Bit; für die 32-Bit-Fassung gibt es keine fertigen Pakete. Ohne Fenster brauchen Sie weder PyQt6 noch die Bibliotheken für Anzeige und Ton:</p>
+<pre>sudo apt install rtl-sdr python3-venv
+python3 -m venv .venv
+.venv/bin/pip install numpy scipy matplotlib pillow</pre>
+<p>Soll der Scanner mit dem Rechner starten, speichern Sie dies als <code>~/.config/systemd/user/meteorscan.service</code>. Das Projekt liegt dabei im Ordner <code>meteorscan</code> in Ihrem Benutzerverzeichnis:</p>
+<pre>[Unit]
+Description=meteorscan receiver
+
+[Service]
+WorkingDirectory=%h/meteorscan
+ExecStart=%h/meteorscan/.venv/bin/python -m meteorscan --config config.toml --headless
+KillSignal=SIGINT
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:%h/meteorscan/scanner.log
+StandardError=append:%h/meteorscan/scanner.log
+
+[Install]
+WantedBy=default.target</pre>
+<p>Dann schalten Sie ihn ein:</p>
+<pre>systemctl --user enable --now meteorscan
+sudo loginctl enable-linger $USER</pre>
+<p><code>systemctl --user stop meteorscan</code> beendet ihn sauber. Das Archiv schreibt 840&nbsp;MB am Tag und liegt deshalb auf einer SSD besser als auf der SD-Karte.</p>
+<h2>Zwei Empfänger</h2>
+<p>Starten Sie das Programm zweimal mit zwei Konfigurationsdateien. Jede braucht einen eigenen <code>device_index</code> in <code>[radio]</code> und ein eigenes <code>directory</code> in <code>[record]</code> und in <code>[archive]</code>.</p>
+<h2>Flugzeuge per ADS-B erkennen</h2>
+<p>Betreiben Sie dump1090 oder readsb, kann meteorscan ausrechnen, welches Echo jedes Flugzeug erzeugen muss, und es gezielt aussortieren. Ihr Standort muss dafür eingetragen sein:</p>
+<pre>[adsb]
+enabled = true
+source  = "http://localhost:8080/data/aircraft.json"</pre>
+<p>Mit <code>--calibrate</code> messen dieselben Daten auch den Frequenzfehler Ihres Sticks. Am Ende schlägt das Programm einen Wert für <code>lo_offset</code> in <code>[radio]</code> vor. Beide Funktionen sind rechnerisch geprüft, aber noch nicht im laufenden Empfang.</p>
+
+<h1 id="trouble">Wenn etwas nicht klappt</h1>
+<table class="trouble"><tr><th>Problem</th><th>Was hilft</th></tr>
+<tr><td>Kein Stick gefunden</td><td>Anderen USB-Anschluss und anderes Kabel versuchen. Andere SDR-Programme schließen. Unter Linux den Fernsehtreiber sperren, unter Windows WinUSB installieren ({{ref:install}}).</td></tr>
+<tr><td><code>rtl_test not found</code></td><td>Die rtl-sdr-Werkzeuge fehlen ({{ref:install}}).</td></tr>
+<tr><td>Alle paar Sekunden ein Meteor</td><td>Es läuft der Simulator. Schreiben Sie <code>source = "rtl"</code> ganz oben in die Konfiguration oder ergänzen Sie <code>--source rtl</code>.</td></tr>
+<tr><td>Gar keine Meteore</td><td>Richtung und Kabel prüfen. Einige Stunden warten, am besten am frühen Morgen. Ändert sich der Rauschpegel, wenn Sie die Antenne abziehen? Wenn nicht, kommt das Signal nicht am Empfänger an.</td></tr>
+<tr><td>&bdquo;{{ui:NO DATA}}&ldquo;, viele Watchdog-Neustarts</td><td>Fast immer das USB-Kabel oder der Anschluss. Tauschen Sie zuerst das Kabel.</td></tr>
+<tr><td>Leeres Band nach hartem Abbruch, Meldung <code>i2c wr failed</code></td><td>Den Stick aus- und wieder einstecken.</td></tr>
+<tr><td>Viele Ereignisse auf einer Frequenz</td><td>Eine Störlinie. Nach einigen Wiederholungen sortiert meteorscan sie selbst aus. Suchen Sie nach Netzteilen in der Nähe.</td></tr>
+<tr><td>&bdquo;{{ui:ARCHIVE}}&ldquo;</td><td>Meist ist die Platte voll. Die Erkennung läuft weiter. Schaffen Sie Platz und starten Sie den Scanner neu.</td></tr>
+<tr><td>Webseite nicht erreichbar</td><td>Läuft <code>--serve</code>? Sind beide Geräte im selben Netz? Fragt die Firewall nach einer Erlaubnis?</td></tr>
+<tr><td>Die Seite meldet &bdquo;steht&ldquo;</td><td>Das Archiv ist seit 30&nbsp;Sekunden nicht gewachsen. Prüfen Sie, ob der Scanner noch läuft.</td></tr>
+<tr><td>Graue Flächen in Diagrammen</td><td>In dieser Zeit wurde nicht beobachtet, oder das Archiv war aus.</td></tr>
+<tr><td>Kein Ton von der Glocke</td><td>Der Tooltip der Glocke nennt den Grund. Ohne Fenster gibt es keinen Ton.</td></tr></table>
+
+<h1 id="reference">Kurzreferenz</h1>
+<h2>Befehle</h2>
+<p>Jeder Befehl beginnt mit <code>.venv/bin/python -m meteorscan --config config.toml</code>, dann folgt:</p>
+<table><tr><th>Option</th><th>Zweck</th></tr>
+<tr><td><i>(nichts)</i></td><td>mit Fenster starten</td></tr>
+<tr><td><code>--headless</code></td><td>ohne Fenster starten</td></tr>
+<tr><td><code>--source rtl</code> / <code>sim</code></td><td>Stick oder Simulator</td></tr>
+<tr><td><code>--probe</code></td><td>Stick prüfen</td></tr>
+<tr><td><code>--heading</code></td><td>Richtung zum Sender</td></tr>
+<tr><td><code>--serve</code></td><td>Weboberfläche</td></tr>
+<tr><td><code>--daily</code></td><td>Tagesbericht</td></tr>
+<tr><td><code>--report</code></td><td>Monatsdateien</td></tr>
+<tr><td><code>--stats</code></td><td>Stundenzahlen im Terminal</td></tr>
+<tr><td><code>--noise</code></td><td>Noise Floor über lange Zeit</td></tr>
+<tr><td><code>--plot3d 1073</code></td><td>ein Ereignis in drei Dimensionen</td></tr>
+<tr><td><code>--replay</code></td><td>Archiv neu auswerten</td></tr>
+<tr><td><code>--make-app</code></td><td>Startknopf anlegen</td></tr>
+<tr><td><code>--make-web-service</code></td><td>Weboberfläche als Hintergrunddienst</td></tr>
+<tr><td><code>--selftest</code></td><td>Programm prüfen</td></tr>
+<tr><td><code>--help</code></td><td>alle Optionen anzeigen</td></tr></table>
+<h2>Einstellungen, die Sie vielleicht ändern möchten</h2>
+<table><tr><th>Eintrag</th><th>Vorgabe</th><th>Bedeutung</th></tr>
+<tr><td><code>[radio] gain</code></td><td>40.0</td><td>Verstärkung in dB</td></tr>
+<tr><td><code>[radio] bias_tee</code></td><td>false</td><td>Speisespannung für einen Vorverstärker über das Antennenkabel</td></tr>
+<tr><td><code>[detect] threshold_on</code></td><td>13.0</td><td>ab wie viel dB ein Ereignis beginnt; niedriger findet mehr, aber auch mehr Fehlalarme</td></tr>
+<tr><td><code>[record] pre_roll</code>, <code>post_roll</code></td><td>3.0, 5.0</td><td>aufgezeichnete Sekunden davor und danach</td></tr>
+<tr><td><code>[archive] enabled</code></td><td>false</td><td>fortlaufendes Archiv</td></tr>
+<tr><td><code>[ui] history</code></td><td>120.0</td><td>Zeittiefe des Wasserfalls in Sekunden</td></tr>
+<tr><td><code>[ui] alarm</code></td><td>false</td><td>Ton bei jedem Ereignis</td></tr>
+<tr><td><code>[web] port</code></td><td>8143</td><td>Adresse der Weboberfläche</td></tr>
+<tr><td><code>[web] daily_at</code></td><td>00:15</td><td>Uhrzeit des automatischen Berichts in UTC; leer schaltet ihn ab</td></tr>
+<tr><td><code>[report] theme</code>, <code>accent</code></td><td>dark, orange</td><td>Aussehen des Berichts</td></tr></table>
+<p>Änderungen gelten ab dem nächsten Start. Alle übrigen Einträge erklärt die Datei <code>config.example.toml</code>.</p>
+<h2>Begriffe</h2>
+<dl>
+<dt>Bake</dt><dd>Der Sender, dessen Reflexionen empfangen werden, hier GRAVES.</dd>
+<dt>Dopplerverschiebung</dt><dd>Frequenzänderung durch Bewegung. Winde in 100&nbsp;km Höhe verschieben ein Echo um einige zehn Hertz.</dd>
+<dt>Noise Floor</dt><dd>Der Pegel, der immer da ist. Nur was darüber hinausragt, lässt sich erkennen. Er steht in dBFS und ist nur mit sich selbst vergleichbar.</dd>
+<dt>Radiant</dt><dd>Der Punkt am Himmel, aus dem die Meteore eines Stroms zu kommen scheinen.</dd>
+<dt>Sporadische Meteore</dt><dd>Meteore, die zu keinem Strom gehören. Sie kommen das ganze Jahr über, die meisten am frühen Morgen.</dd>
+<dt>Wasserfall</dt><dd>Darstellung der Stärke über Frequenz und Zeit, bei der die neueste Zeile die älteren nach unten schiebt.</dd>
+</dl>

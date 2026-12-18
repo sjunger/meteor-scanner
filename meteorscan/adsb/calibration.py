@@ -1,17 +1,17 @@
-"""Oszillatorfehler aus Flugzeugechos bestimmen.
+"""Determine the oscillator error from aircraft echoes.
 
-Bei 143 MHz sind 1 ppm rund 143 Hz - mehr als das halbe Anzeigefenster.  Ein
-unkalibrierter Empfaenger misst den Meteordoppler also systematisch falsch,
-und der Traeger wandert waehrend des Warmlaufens sichtbar durchs Bild.
+At 143 MHz, 1 ppm is about 143 Hz - more than half the display window.  An
+uncalibrated receiver thus measures the meteor Doppler systematically wrong,
+and the carrier visibly wanders through the picture while warming up.
 
-Mit ADS-B gibt es eine Referenz: fuer ein bekanntes Flugzeug laesst sich die
-Frequenzverschiebung ausrechnen.  Die Differenz zur gemessenen Frequenz ist
-der Fehler des eigenen Oszillators.
+With ADS-B there is a reference: for a known aircraft the frequency shift
+can be calculated.  The difference to the measured frequency is the error of
+the own oscillator.
 
-    beobachtet = gerechnet - Fehler   =>   Fehler = gerechnet - beobachtet
+    observed = calculated - error   =>   error = calculated - observed
 
-Geschaetzt wird ueber den Median: einzelne Fehlzuordnungen oder Echos, deren
-Spitze nicht auf der Traegerlinie liegt, verschieben ihn nicht.
+The estimate uses the median: single mismatches, or echoes whose peak is not
+on the carrier line, do not shift it.
 """
 from __future__ import annotations
 
@@ -39,8 +39,8 @@ class Calibrator:
         self.tune_freq = float(tune_freq)
         self.min_samples = int(min_samples)
         self.window = float(window)
-        #: Groesserer Versatz waere kein Oszillatorfehler mehr, sondern eine
-        #: Fehlzuordnung - solche Punkte fliegen raus.
+        #: A larger offset would no longer be an oscillator error but a
+        #: mismatch - such points are thrown out.
         self.max_error = float(max_error_hz)
         self.samples: deque[Sample] = deque(maxlen=2000)
 
@@ -67,14 +67,14 @@ class Calibrator:
 
     @property
     def offset_hz(self) -> float | None:
-        """Geschaetzter Oszillatorfehler in Hz, oder None."""
+        """Estimated oscillator error in Hz, or None."""
         if not self.ready:
             return None
         return float(np.median([s.error for s in self.samples]))
 
     @property
     def spread_hz(self) -> float | None:
-        """Streuung der Einzelwerte (MAD) - Guete der Schaetzung."""
+        """Spread of the single values (MAD) - quality of the estimate."""
         if not self.ready:
             return None
         errors = np.array([s.error for s in self.samples])

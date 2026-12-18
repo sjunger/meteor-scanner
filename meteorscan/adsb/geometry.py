@@ -1,16 +1,15 @@
-"""Bistatischer Doppler: Sender in Frankreich, Ziel in der Luft, Empfaenger hier.
+"""Bistatic Doppler: transmitter in France, target in the air, receiver here.
 
-Der Sender steht fest, der Empfaenger auch - nur das Flugzeug bewegt sich.
-Die Laufstrecke ist die Summe beider Teilstrecken, und ihre zeitliche
-Aenderung ergibt die Frequenzverschiebung:
+The transmitter is fixed, so is the receiver - only the aircraft moves.  The
+path length is the sum of both parts, and its change over time gives the
+frequency shift:
 
     f_d = -(1/lambda) * d/dt (|P - Tx| + |P - Rx|)
         = -(1/lambda) * (v . u_Tx + v . u_Rx)
 
-Daraus folgt unmittelbar die bekannte Eigenheit bistatischer Anordnungen:
-Bewegt sich ein Ziel entlang der Verbindungslinie Sender-Empfaenger, heben
-sich beide Anteile auf und der Doppler ist null - unabhaengig davon, wie
-schnell es fliegt.
+The well-known peculiarity of bistatic arrangements follows directly from
+this: if a target moves along the line between transmitter and receiver, the
+two parts cancel and the Doppler is zero - no matter how fast it flies.
 """
 from __future__ import annotations
 
@@ -34,7 +33,7 @@ FOOT = 0.3048
 
 @dataclass(frozen=True)
 class Site:
-    """Ortsfester Punkt: Sender oder Empfaenger."""
+    """Fixed point: transmitter or receiver."""
     lat: float
     lon: float
     alt: float = 0.0
@@ -44,7 +43,7 @@ class Site:
         return geodetic_to_ecef(self.lat, self.lon, self.alt)
 
 
-#: Mittlerer Erdradius fuer die Kurs- und Entfernungsrechnung.
+#: Mean earth radius for the calculation of bearing and distance.
 R_EARTH = 6_371_008.8
 
 _COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
@@ -53,10 +52,10 @@ _COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
 
 @dataclass(frozen=True)
 class Heading:
-    """Wohin die Antenne zeigen muss."""
+    """Where the antenna has to point."""
     azimuth: float
     distance_km: float
-    #: Hoehenwinkel zum Streupunkt auf halber Strecke.
+    #: Elevation of the scattering point halfway along the path.
     elevation: float
     height_km: float
 
@@ -75,7 +74,7 @@ class Heading:
 
 
 def bearing_deg(frm: "Site", to: "Site") -> float:
-    """Rechtweisender Kurs von ``frm`` nach ``to``, 0 = Nord, im Uhrzeigersinn."""
+    """True bearing from ``frm`` to ``to``, 0 = north, clockwise."""
     lat1, lat2 = math.radians(frm.lat), math.radians(to.lat)
     dlon = math.radians(to.lon - frm.lon)
     y = math.sin(dlon) * math.cos(lat2)
@@ -94,14 +93,14 @@ def great_circle_m(frm: "Site", to: "Site") -> float:
 
 
 def scatter_elevation_deg(distance_m: float, height_m: float) -> float:
-    """Hoehenwinkel zu einem Punkt auf halber Strecke in ``height_m`` Hoehe.
+    """Elevation of a point halfway along the path at ``height_m``.
 
-    Meteorspuren reflektieren in rund 100 km Hoehe, und der nutzbare
-    Streupunkt liegt etwa auf der Mitte zwischen Sender und Empfaenger.  Die
-    Erdkruemmung darf dabei nicht fehlen: ueber 220 km Bodenstrecke senkt sie
-    den Punkt um mehrere Grad.
+    Meteor trails reflect at a height of about 100 km, and the usable
+    scattering point is roughly in the middle between transmitter and
+    receiver.  The curvature of the earth must not be left out: over 220 km
+    on the ground it lowers the point by several degrees.
     """
-    theta = (distance_m / 2.0) / R_EARTH        # Zentriwinkel zur Mitte
+    theta = (distance_m / 2.0) / R_EARTH        # central angle to the midpoint
     r = R_EARTH + height_m
     return math.degrees(math.atan2(r * math.cos(theta) - R_EARTH,
                                    r * math.sin(theta)))
@@ -128,7 +127,7 @@ def geodetic_to_ecef(lat: float, lon: float, alt: float) -> np.ndarray:
 
 def enu_to_ecef(lat: float, lon: float, east: float, north: float,
                 up: float) -> np.ndarray:
-    """Lokalen Geschwindigkeitsvektor ins erdfeste System drehen."""
+    """Rotate a local velocity vector into the earth-fixed frame."""
     phi, lam = math.radians(lat), math.radians(lon)
     sin_phi, cos_phi = math.sin(phi), math.cos(phi)
     sin_lam, cos_lam = math.sin(lam), math.cos(lam)
@@ -140,7 +139,7 @@ def enu_to_ecef(lat: float, lon: float, east: float, north: float,
 
 
 def elevation_deg(site: Site, target_ecef: np.ndarray) -> float:
-    """Hoehenwinkel des Ziels ueber dem Horizont des Standorts."""
+    """Elevation of the target above the horizon of the site."""
     delta = target_ecef - site.ecef
     phi, lam = math.radians(site.lat), math.radians(site.lon)
     sin_phi, cos_phi = math.sin(phi), math.cos(phi)
@@ -154,7 +153,7 @@ def elevation_deg(site: Site, target_ecef: np.ndarray) -> float:
 
 def bistatic_doppler(tx: Site, rx: Site, target_ecef: np.ndarray,
                      velocity_ecef: np.ndarray, wavelength: float) -> float:
-    """Frequenzverschiebung in Hz, positiv bei kuerzer werdender Strecke."""
+    """Frequency shift in Hz, positive while the path gets shorter."""
     to_target = target_ecef - tx.ecef
     to_receiver = target_ecef - rx.ecef
     n1 = np.linalg.norm(to_target)

@@ -1,0 +1,380 @@
+<section class="cover">
+<img class="logo" src="../../assets/logo-light.png" alt="meteorscan">
+<h1>User manual</h1>
+<p class="sub">Listening to meteors with an RTL-SDR receiver: set up, observe, evaluate</p>
+<img class="hero" src="img/window-en.jpg" alt="">
+<p class="meta">Version {{version}} &middot; {{date}}<br>Free software under the GNU GPL, version 3 or later</p>
+</section>
+
+<nav id="toc"><h2 class="plain">Contents</h2>{{toc}}</nav>
+
+<h1 id="intro">What meteorscan does</h1>
+<p>A meteor leaves a trail of ionized air at a height of about 100&nbsp;km. For a fraction of a second, sometimes for many seconds, this trail reflects radio waves. If a transmitter far beyond the horizon shines on it, its signal briefly becomes audible at your station: a <b>ping</b>. This works in daylight, under clouds and around the clock.</p>
+<p>meteorscan uses the French space radar <b>GRAVES</b>, which transmits continuously on 143.050&nbsp;MHz. The program</p>
+<ul>
+<li>shows the received band as a live <b>waterfall</b>,</li>
+<li><b>detects</b> echoes on its own and sorts out aircraft and interference,</li>
+<li>saves every meteor with an <b>image, sound and measurements</b>,</li>
+<li>turns them into <b>daily reports, statistics and charts</b>, in the browser as well.</li>
+</ul>
+<h2>The fastest way through this manual</h2>
+<table class="steps"><tr><th>You want to&nbsp;&hellip;</th><th>Read</th></tr>
+<tr><td>just have a look, without a receiver</td><td>{{ref:install}}, then {{ref:sim}}</td></tr>
+<tr><td>set up a station</td><td>{{ref:install}} to {{ref:night}}, in order</td></tr>
+<tr><td>understand what was recorded</td><td>{{ref:events}}</td></tr>
+<tr><td>look at results on the phone or tablet</td><td>{{ref:web}}</td></tr>
+<tr><td>solve a problem</td><td>{{ref:trouble}}</td></tr></table>
+<div class="note"><b>All times are UTC.</b> Meteor observers worldwide count in UTC, so the program does too. In Germany, UTC is one hour behind the clock in winter and two hours in summer.</div>
+
+<h1 id="need">What you need</h1>
+<table><tr><th>Part</th><th>Notes</th></tr>
+<tr><td>Receiver</td><td>An RTL-SDR dongle. Developed and measured with the RTL-SDR Blog V4.</td></tr>
+<tr><td>Antenna</td><td>An antenna for the 2&nbsp;m band, for example a small Yagi or a log-periodic antenna, outdoors if possible. meteorscan tells you where to point it ({{ref:connect}}).</td></tr>
+<tr><td>Computer</td><td>Any current one. In our measurements meteorscan used less than 10&nbsp;% of one processor core.</td></tr>
+<tr><td>USB cable</td><td>A good one. In one test, a bad cable caused ten dropouts in twenty minutes.</td></tr>
+<tr><td>Disk space</td><td>About 840&nbsp;MB per day if the archive is switched on ({{ref:night}}), plus 1 to 2&nbsp;MB per meteor.</td></tr></table>
+<h2>Operating systems</h2>
+<table class="os"><tr><th>System</th><th>State</th></tr>
+<tr><td>macOS</td><td>Developed and tested here; everything in this manual applies.</td></tr>
+<tr><td>Linux on PCs (AMD64)</td><td>Software tested on Ubuntu 24.04, with a simulated receiver instead of a real dongle.</td></tr>
+<tr><td>Linux on ARM64</td><td>Software tested on Debian 13, also with a simulated receiver.</td></tr>
+<tr><td>Raspberry&nbsp;Pi&nbsp;5</td><td><b>Untested.</b> By calculation, reception without a window needs about 7&nbsp;% of one of its four cores.</td></tr>
+<tr><td>Raspberry&nbsp;Pi&nbsp;4</td><td><b>Untested.</b> By calculation about 16 to 22&nbsp;% of one core. Run it without a window ({{ref:special}}).</td></tr>
+<tr><td>Windows</td><td><b>Untested.</b> There is no launcher, no background service and no keep-awake function.</td></tr></table>
+
+<h1 id="install">Installation</h1>
+<p>You need Python 3.11 or newer. Unpack the project folder wherever you like and open a terminal <b>in this folder</b>. All commands in this manual are entered there.</p>
+<h2>macOS</h2>
+<p>With the package manager <a href="https://brew.sh">Homebrew</a>:</p>
+<pre>brew install rtl-sdr python@3.12
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt</pre>
+<h2>Linux</h2>
+<pre>sudo apt install rtl-sdr python3-venv libxcb-cursor0 \
+    libva2 libpulse0
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt</pre>
+<p>This works on PCs (AMD64) and on ARM64 computers alike. You need Debian 13, Ubuntu 24.04, Raspberry Pi OS based on Debian 13, or anything newer. Their package <code>rtl-sdr</code> also supports the <b>RTL-SDR Blog V4</b>; that takes version 2.0.1 or newer.</p>
+<p>Linux takes RTL dongles for TV receivers. Block that driver once and then plug the dongle in again:</p>
+<pre>echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/no-rtl-dvb.conf</pre>
+<h2>Windows</h2>
+<p>Use the program Zadig to replace the TV driver of the dongle with WinUSB, and install the rtl-sdr tools so that <code>rtl_sdr</code> can be found. In the commands below, write <code>.venv\Scripts\python.exe</code> instead of <code>.venv/bin/python</code>.</p>
+<div class="tip"><b>Did it work?</b> The self-test checks the whole signal path and needs no receiver:<pre>.venv/bin/python -m meteorscan --selftest</pre></div>
+
+<h1 id="sim">First start without a receiver</h1>
+<p>Without further options, meteorscan starts with a built-in <b>simulator</b>. It generates artificial meteors and aircraft, which is ideal for getting to know the window:</p>
+<pre>.venv/bin/python -m meteorscan</pre>
+<p>More traffic, 60 meteors per minute:</p>
+<pre>.venv/bin/python -m meteorscan --meteor-rate 60</pre>
+<p>Simulated events go to the folder <code>events-sim/</code>. They never mix with real observations.</p>
+<div class="warn"><b>Pretty, but not real.</b> If many flawless meteors appear every minute, the simulator is running. Real reception is much quieter. How to switch over is described in {{ref:config}}.</div>
+
+<h1 id="config">Setting up your station</h1>
+<p>All settings live in one text file. Copy the template:</p>
+<pre>cp config.example.toml config.toml</pre>
+<p>Open <code>config.toml</code> in a text editor. These entries are enough to begin with; everything else can stay as it is:</p>
+<pre>source = "rtl"              # at the very top: use the dongle
+
+[station]
+beacon  = "GRAVES"
+name    = "Jane Doe"        # appears in the daily report
+qth     = "Exampletown"
+locator = "JO40IC"
+lat     = 50.11             # north is positive
+lon     = 8.68              # east is positive
+alt     = 40.0              # meters above sea level
+
+[archive]
+enabled = true              # recommended, see "Observing overnight"
+
+[ui]
+language = "en"             # "en" or "de"
+
+[web]
+log = "scanner.log"</pre>
+<ul>
+<li><code>source</code> must be <b>above</b> the first line in square brackets. Add it if it is missing.</li>
+<li>Each group in square brackets already exists in the file. Change the entries there instead of adding the group a second time.</li>
+<li>Always give <b>both</b> coordinates. Half a location is discarded, and the program says so at the start.</li>
+<li>What you leave empty is left out of the report.</li>
+</ul>
+<p>From now on, start the program with your configuration:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml</pre>
+<div class="tip"><b>Language.</b> <code>language</code> switches the window, the web pages, the daily report and the charts. Messages in the terminal are always in English. Images that were already recorded keep their language.</div>
+
+<h1 id="connect">Antenna and receiver</h1>
+<h2>1. Check the dongle</h2>
+<pre>.venv/bin/python -m meteorscan --probe</pre>
+<p>The output should name your dongle. If it says that no device was found, see {{ref:trouble}}.</p>
+<h2>2. Point the antenna</h2>
+<pre>.venv/bin/python -m meteorscan --config config.toml --heading</pre>
+<p>For the example station, the answer is:</p>
+<pre class="out">GRAVES 218.3 deg (SW), 385 km, scattering point 26 deg high</pre>
+<p>The first number is the true bearing: 0 is north, 90 east, 180 south, 270 west. The last number is the elevation. Meteors reflect at a height of about 100&nbsp;km, halfway between transmitter and station, so tilt the antenna up by this angle if you can.</p>
+<h2>3. Start reception</h2>
+<pre>.venv/bin/python -m meteorscan --config config.toml</pre>
+<p>For the first 8&nbsp;seconds the detector stays silent while it measures the noise. After that, patience: outside of showers, a few echoes per hour are normal.</p>
+<h2>4. The gain</h2>
+<p>The default of 40&nbsp;dB was measured with an RTL-SDR Blog V4 on a log-periodic antenna. It loses only 0.12&nbsp;dB of sensitivity and leaves plenty of headroom. Change it only if you have a reason, for example a preamplifier or a strong transmitter nearby: <code>gain</code> in the group <code>[radio]</code>. Do not use 0; for automatic gain there is <code>--agc</code>.</p>
+
+<h1 id="window">The window</h1>
+<figure class="wide"><img src="img/window-en.jpg" alt=""><figcaption>The window with the simulator. Vertical lines are long meteor echoes, the long curve is an aircraft.</figcaption></figure>
+<p><b>Top:</b> the current spectrum (green) and the highest value reached at each frequency (yellow, dotted). <b>Below:</b> the waterfall. The newest row is at the top, and older ones move down. The horizontal axis shows the offset from the beacon in hertz, the vertical axis the time in UTC. Brighter means stronger.</p>
+<h2>Circles mark detected events</h2>
+<table><tr><th>Color</th><th>Meaning</th></tr>
+<tr><td><i class="dot" style="background:#fff;border-color:#888"></i> white</td><td>underdense, a short ping</td></tr>
+<tr><td><i class="dot" style="background:#ffd166"></i> yellow</td><td>overdense, a long echo</td></tr>
+<tr><td><i class="dot" style="background:#4cc9f0"></i> light blue</td><td>head echo</td></tr>
+<tr><td><i class="dot" style="background:#8d99ae"></i> gray</td><td>aircraft or interfering carrier</td></tr>
+<tr><td><i class="dot" style="background:#c77dff"></i> violet</td><td>broadband interference</td></tr></table>
+<h2>Toolbar</h2>
+<table><tr><th>Control</th><th>What it does</th></tr>
+<tr><td>Pause</td><td>Stops the display only. Reception and recording continue.</td></tr>
+<tr><td>Auto level, bottom, top</td><td>Brightness range relative to the noise. A lower value for &ldquo;top&rdquo; makes weak echoes brighter.</td></tr>
+<tr><td>Colors</td><td>Color table of the waterfall.</td></tr>
+<tr><td>Time depth</td><td>How much time fits into the waterfall, from 30 to 600&nbsp;seconds.</td></tr>
+<tr><td>Clear peak hold</td><td>Restarts the dotted line.</td></tr>
+<tr><td>Bell (far right)</td><td>Plays a ping for each event, off by default. It rings for aircraft and interference too. Permanently on with <code>alarm = true</code> in <code>[ui]</code>.</td></tr></table>
+<h2>Status bar</h2>
+<table><tr><th>Entry</th><th>Meaning</th></tr>
+<tr><td>Noise, Floor</td><td>Noise level now, and averaged over the last full minute.</td></tr>
+<tr><td>Peak</td><td>Strongest signal in the current row, in dB above the noise.</td></tr>
+<tr><td>Events 10 (4&nbsp;rec.)</td><td>Detected events, and how many of them were saved.</td></tr>
+<tr><td>Load</td><td>Computing time used. It must stay well below 100&nbsp;%.</td></tr>
+<tr><td>Blocks, Rows (-0)</td><td>Processed data. The number in brackets counts losses and should stay at 0.</td></tr>
+<tr><td>NO DATA for &hellip; s</td><td>The receiver has stalled. meteorscan restarts it by itself.</td></tr></table>
+<p>To quit, simply close the window. The archive and the database are then closed cleanly.</p>
+
+<h1 id="events">Understanding events</h1>
+<figure class="mid"><img src="img/overdense-en.jpg" alt=""><figcaption>An overdense Geminid: 36.6&nbsp;dB above the noise, 3.5&nbsp;seconds long.</figcaption></figure>
+<p>The image of an event has three parts:</p>
+<ul>
+<li><b>Top left:</b> a section of the waterfall. The dashed lines are the beginning and the end, and the circle marks the strongest point.</li>
+<li><b>Right:</b> the strength over time at the frequency of the strongest point. The steep rise and the slower decay are typical of meteors.</li>
+<li><b>Bottom:</b> the whole band at the moment of the peak. The red dotted line shows the strongest value that noise reached elsewhere. If the peak is not clearly above it, be skeptical.</li>
+</ul>
+<h2>The classes</h2>
+<p>These are rules of thumb: they separate short from long reliably, but do not get every single case right.</p>
+<table><tr><th>Class</th><th>Rule</th><th>What is behind it</th></tr>
+<tr><td>Underdense</td><td>shorter than 1.5&nbsp;s</td><td>Small meteor, thin trail: a short ping. By far the most common.</td></tr>
+<tr><td>Overdense</td><td>1.5&nbsp;s and longer</td><td>Larger meteor, dense trail that reflects like a mirror.</td></tr>
+<tr><td>Head echo</td><td>under 0.6&nbsp;s, frequency changes very fast</td><td>Reflection from the meteor itself. Rare.</td></tr>
+<tr><td>Aircraft</td><td>over 15&nbsp;s, frequency moves by more than 60&nbsp;Hz</td><td>Not counted as a meteor.</td></tr>
+<tr><td>Carrier</td><td>over 15&nbsp;s and steady, or again and again on the same frequency</td><td>Interference from the neighborhood. Not counted.</td></tr>
+<tr><td>Noise</td><td>the whole band rises at once</td><td>Switches, sparks, power supplies. Not counted.</td></tr></table>
+<h2>The measurements</h2>
+<table><tr><th>Value</th><th>Meaning</th></tr>
+<tr><td>SNR</td><td>Strength above the noise in dB. An event needs at least 13&nbsp;dB.</td></tr>
+<tr><td>Duration</td><td>Time above the threshold. The resolution is 0.085&nbsp;s.</td></tr>
+<tr><td>Peak frequency</td><td>Offset from the beacon in Hz, caused by the movement of the trail (Doppler effect) and by the error of the receiver.</td></tr>
+<tr><td>Drift</td><td>How fast the frequency changes, in Hz per second.</td></tr></table>
+<h2>Where the files are</h2>
+<p>Each event gets its own folder, for example <code>events/2026-12-15/065912_993/</code>:</p>
+<table><tr><th>File</th><th>Content</th></tr>
+<tr><td><code>spectro.png</code></td><td>the image described above</td></tr>
+<tr><td><code>audio.wav</code></td><td>the sound of the echo, as a tone around 800&nbsp;Hz</td></tr>
+<tr><td><code>meta.json</code></td><td>all measurements and receiver settings</td></tr>
+<tr><td><code>iq.npz</code>, <code>trace.npz</code></td><td>raw data for your own analysis</td></tr></table>
+<p>The list of all events is in <code>events/events.db</code>, an SQLite database. Include the folder <code>events/</code> in your backups: it cannot be created again.</p>
+
+<h1 id="night">Observing overnight</h1>
+<p>Meteor observation thrives on long, uninterrupted runs. Most sporadic meteors arrive in the early morning hours.</p>
+<h2>Switch on the archive</h2>
+<p>With <code>enabled = true</code> in <code>[archive]</code>, meteorscan continuously records the entire waterfall. This has two benefits:</p>
+<ul>
+<li><b>Honest rates.</b> Only the archive shows when the receiver was really running. Without it, an outage looks like an hour without meteors.</li>
+<li><b>A second chance.</b> Any night can be evaluated again later with other settings ({{ref:more}}).</li>
+</ul>
+<p>If space gets tight, you can delete old day folders in <code>archive/</code>; your events are kept.</p>
+<h2>Running without a window</h2>
+<pre>.venv/bin/python -m meteorscan --config config.toml --headless</pre>
+<p>Each event appears as a line in the terminal. <kbd>Ctrl</kbd>+<kbd>C</kbd> ends the run cleanly.</p>
+<h2>A start button for every night</h2>
+<p>On macOS, this creates the program <code>Meteor-Scanner.app</code>, on Linux a <code>.desktop</code> file:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml --make-app . \
+    --make-app-log scanner.log --make-app-awake --headless</pre>
+<ul>
+<li><code>--make-app-awake</code> keeps the computer awake while the scanner is running.</li>
+<li><code>--make-app-log</code> writes all messages to a file. Enter the same name in <code>[web] log</code>.</li>
+<li>Without <code>--headless</code>, the button opens the window instead.</li>
+</ul>
+<p>The launcher only points to the project folder. If you move the folder, create the launcher again. Use only one copy of it.</p>
+<h2>Stopping correctly</h2>
+<table><tr><th>Running as</th><th>How to stop</th></tr>
+<tr><td>window</td><td>close the window</td></tr>
+<tr><td>in the terminal</td><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td></tr>
+<tr><td>start button without a window</td><td><code>pkill -INT -f "meteorscan.*--headless"</code></td></tr></table>
+<div class="warn"><b>Do not force it to quit.</b> A hard stop loses the last seconds and can leave the dongle in a state that only unplugging clears.</div>
+
+<h1 id="web">The web interface</h1>
+<p>The web interface shows everything in the browser, on your phone or tablet too. It is a separate program that only reads. You can start and stop it at any time without disturbing reception. Open a second terminal:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml --serve</pre>
+<p>Then open <code>http://localhost:8143/</code> on the same computer, or <code>http://computer-name.local:8143/</code> from another device in your home network.</p>
+<figure class="wide"><img src="img/live-en.jpg" alt=""><figcaption>The Live page. Every number states the period it refers to.</figcaption></figure>
+<h2>The four pages</h2>
+<table><tr><th>Page</th><th>Content</th></tr>
+<tr><td>Live</td><td>The last 24 hours: is the scanner receiving, how many meteors, noise floor, the latest recordings. Refreshes itself.</td></tr>
+<tr><td>Days</td><td>All days with events. Click a day to see its meteors and the rejected events.</td></tr>
+<tr><td>Statistics</td><td>Charts and numbers for any period.</td></tr>
+<tr><td>Reports</td><td>All daily reports. Create a new one at the push of a button.</td></tr></table>
+<h2>Recordings</h2>
+<p>A click on an image opens the large view. Browse with the arrow keys, close with <kbd>Esc</kbd>. The four icons below each recording show the measurements, play the sound, download the sound, and download the image. In the large view, <kbd>i</kbd> and the space bar do the first two.</p>
+<h2>Statistics</h2>
+<figure class="wide"><img src="img/statistics-en.jpg" alt=""><figcaption>Five days around the maximum of the Geminids 2026.</figcaption></figure>
+<p>Choose a start and an end, with full hours if you like, or one of the buttons such as &ldquo;7&nbsp;days&rdquo;. The hours apply to the beginning and the end of the whole period, not to each day. For one night, select the following day as the end.</p>
+<table><tr><th>Chart</th><th>Answers the question</th></tr>
+<tr><td>Timeline</td><td>When did how many meteors arrive?</td></tr>
+<tr><td>Days overlaid</td><td>Which hours of the day are the busiest?</td></tr>
+<tr><td>Colorgramme</td><td>Days and hours at a glance; gray means not observed.</td></tr>
+<tr><td>Distributions</td><td>How strong and how long are the echoes?</td></tr>
+<tr><td>SNR and duration over time</td><td>Are the echoes getting stronger and longer, as during a shower?</td></tr>
+<tr><td>Meteor shower</td><td>How many meteors probably belong to a known shower? Needs your location, at least 48 hours of observing time and 50 meteors, and at most 31 days. It is an estimate for the total; it cannot tell which individual meteor belongs to the shower.</td></tr>
+<tr><td>Rejected</td><td>What was sorted out, and when?</td></tr>
+<tr><td>Noise floor</td><td>Is a drop caused by the receiver or by the sky?</td></tr>
+<tr><td>Year comparison</td><td>The same calendar period in different years; appears from the second year on.</td></tr></table>
+<p>Each chart can be downloaded as a PNG and the numbers behind it as CSV. The monthly files for RMOB are there as well ({{ref:more}}).</p>
+<h2>Start automatically at login</h2>
+<pre>.venv/bin/python -m meteorscan --config config.toml --make-web-service</pre>
+<p>This creates a background service and prints the command that switches it on.</p>
+<div class="warn"><b>For your home network only.</b> There is no password: everyone in your network can see the pages. Requests from outside are rejected. Do not forward the port in your router.</div>
+
+<h1 id="report">The daily report</h1>
+<figure class="rep"><img src="img/report-en.jpg" alt=""><figcaption>The beginning of a daily report.</figcaption></figure>
+<p>The daily report summarizes one UTC day in a <b>single HTML file</b>: key figures, the course of the day, charts, all images and sounds. It opens in any browser without a network connection and can be archived or passed on as it is.</p>
+<p>If the web interface is running, the report for the previous day is created by itself after 00:15&nbsp;UTC. In the terminal, it works like this:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml --daily \
+    --daily-date yesterday --report-archive archive</pre>
+<p>The result is in <code>report/</code>. Without <code>--daily-date</code>, the last day with events is used; a date such as <code>2026-12-14</code> works too.</p>
+<table><tr><th>Option</th><th>Effect</th></tr>
+<tr><td><code>--daily-shots 60</code></td><td>Only the 60 strongest recordings. A busy day with everything can reach 66&nbsp;MB.</td></tr>
+<tr><td><code>--daily-no-audio</code></td><td>Without sound.</td></tr>
+<tr><td><code>--daily-theme light</code></td><td>Light instead of dark; <code>auto</code> follows the reader&rsquo;s system.</td></tr>
+<tr><td><code>--daily-accent blue</code></td><td>Accent color: orange, blue, green, red, magenta, cyan, violet or gray.</td></tr></table>
+<p>You can set theme and accent color permanently in <code>[report]</code>, and your own logo in <code>[station] logo</code>. The <b>rate</b> in the report refers to the hours actually observed, not to 24 hours.</p>
+<div class="note">The header of the report contains the name, place and coordinates from <code>[station]</code>. Remember this before you publish a report.</div>
+
+<h1 id="more">More evaluations</h1>
+<h2>Colorgramme and RMOB file</h2>
+<figure><img src="img/colorgramme-en.jpg" alt=""><figcaption>Colorgramme: one row per day, one cell per hour.</figcaption></figure>
+<pre>.venv/bin/python -m meteorscan --config config.toml --report \
+    --report-archive archive</pre>
+<p>For each month, this creates the colorgramme as an image, a table with all hours (CSV) and a file for RMOB, the collection of radio meteor observations at rmob.org. RMOB does not publish an exact description of its format, so please check the file against the current requirements before you submit it.</p>
+<h2>One event in three dimensions</h2>
+<figure class="small"><img src="img/event3d-en.jpg" alt=""><figcaption>The strongest echo from above as a mountain range.</figcaption></figure>
+<pre>.venv/bin/python -m meteorscan --config config.toml --plot3d best \
+    --plot3d-dark --report-archive archive</pre>
+<p><code>best</code> takes the strongest meteor. You can also give the number shown below each recording, such as <code>--plot3d 1073</code>. This needs the archive.</p>
+<h2>Evaluating a night again</h2>
+<p>The archive can be sent through the detector again, here with a stricter threshold of 16&nbsp;dB. Use a separate folder so that nothing is counted twice:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml \
+    --replay archive/2026-12-14 --threshold 16 --min-snr 16 --events replay</pre>
+<p>This creates images and measurements, but no sound, because the archive contains none. Be careful with <b>lower</b> thresholds: on a test day, 12&nbsp;dB instead of 13 yielded 1,534 supposed meteors instead of 250, and 11&nbsp;dB more than 13,000. Almost all of the additional ones are noise.</p>
+<h2>Is the station drifting?</h2>
+<p>meteorscan records the noise floor every minute. If it rises over weeks, you lose weak meteors without noticing, perhaps because of water in the cable or a new source of interference. This draws the last 30 days:</p>
+<pre>.venv/bin/python -m meteorscan --config config.toml --noise --noise-days 30</pre>
+
+<h1 id="special">Special cases</h1>
+<h2>A different beacon</h2>
+<p>Three groups are enough for another transmitter, for example <b>BRAMS</b> in Dourbes, Belgium:</p>
+<pre>[radio]
+signal_freq = 49_970_000.0
+tune_freq   = 49_968_000.0    # always 2 kHz below
+
+[station]
+beacon = "BRAMS"
+
+[adsb]
+tx_lat = 50.0970
+tx_lon = 4.5880</pre>
+<p>The detector was tuned for GRAVES; with other beacons its thresholds are untested. Use a separate folder for events and archive for each beacon.</p>
+<h2 id="pi">Raspberry Pi and Linux without a screen</h2>
+<p>Use a 64-bit Raspberry Pi OS; there are no ready-made packages for the 32-bit version. Without a window you need neither PyQt6 nor the display and sound libraries:</p>
+<pre>sudo apt install rtl-sdr python3-venv
+python3 -m venv .venv
+.venv/bin/pip install numpy scipy matplotlib pillow</pre>
+<p>To let the scanner start with the computer, save this as <code>~/.config/systemd/user/meteorscan.service</code>. It assumes that the project is in the folder <code>meteorscan</code> in your home directory:</p>
+<pre>[Unit]
+Description=meteorscan receiver
+
+[Service]
+WorkingDirectory=%h/meteorscan
+ExecStart=%h/meteorscan/.venv/bin/python -m meteorscan --config config.toml --headless
+KillSignal=SIGINT
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:%h/meteorscan/scanner.log
+StandardError=append:%h/meteorscan/scanner.log
+
+[Install]
+WantedBy=default.target</pre>
+<p>Then switch it on:</p>
+<pre>systemctl --user enable --now meteorscan
+sudo loginctl enable-linger $USER</pre>
+<p><code>systemctl --user stop meteorscan</code> ends it cleanly. The archive writes 840&nbsp;MB per day, so an SSD is a better place for it than the SD card.</p>
+<h2>Two receivers</h2>
+<p>Run the program twice with two configuration files. Each needs its own <code>device_index</code> in <code>[radio]</code>, and its own <code>directory</code> in <code>[record]</code> and in <code>[archive]</code>.</p>
+<h2>Recognizing aircraft by ADS-B</h2>
+<p>If you run dump1090 or readsb, meteorscan can calculate which echo each aircraft must produce and sort it out precisely. Your location must be entered:</p>
+<pre>[adsb]
+enabled = true
+source  = "http://localhost:8080/data/aircraft.json"</pre>
+<p>With <code>--calibrate</code>, the same data also measures the frequency error of your dongle. At the end, the program suggests a value for <code>lo_offset</code> in <code>[radio]</code>. Both functions are tested by calculation, but not yet with a live receiver.</p>
+
+<h1 id="trouble">When something goes wrong</h1>
+<table class="trouble"><tr><th>Problem</th><th>What to do</th></tr>
+<tr><td>No dongle found</td><td>Try another USB port and cable. Close other SDR programs. On Linux, block the TV driver; on Windows, install WinUSB ({{ref:install}}).</td></tr>
+<tr><td><code>rtl_test not found</code></td><td>The rtl-sdr tools are missing ({{ref:install}}).</td></tr>
+<tr><td>Meteors every few seconds</td><td>The simulator is running. Put <code>source = "rtl"</code> at the top of the configuration or add <code>--source rtl</code>.</td></tr>
+<tr><td>No meteors at all</td><td>Check direction and cable. Wait for a few hours, best in the early morning. Does the noise level change when you unplug the antenna? If not, the signal is not reaching the receiver.</td></tr>
+<tr><td>&ldquo;NO DATA&rdquo;, many watchdog restarts</td><td>Almost always the USB cable or the port. Replace the cable first.</td></tr>
+<tr><td>Band empty after a hard stop, message <code>i2c wr failed</code></td><td>Unplug the dongle and plug it in again.</td></tr>
+<tr><td>Many events on one frequency</td><td>An interference line. After a few repetitions, meteorscan sorts it out by itself. Look for power supplies nearby.</td></tr>
+<tr><td>&ldquo;ARCHIVE DISABLED&rdquo;</td><td>Usually the disk is full. Detection continues. Free up space and restart the scanner.</td></tr>
+<tr><td>Web page cannot be reached</td><td>Is <code>--serve</code> running? Are both devices in the same network? Does the firewall ask for permission?</td></tr>
+<tr><td>The page says &ldquo;stopped&rdquo;</td><td>The archive has not grown for 30&nbsp;seconds. Check whether the scanner is still running.</td></tr>
+<tr><td>Gray areas in the charts</td><td>Not observed during that time, or the archive was off.</td></tr>
+<tr><td>No sound from the bell</td><td>The tooltip of the bell gives the reason. Without a window there is no sound.</td></tr></table>
+
+<h1 id="reference">Quick reference</h1>
+<h2>Commands</h2>
+<p>Every command starts with <code>.venv/bin/python -m meteorscan --config config.toml</code>, followed by:</p>
+<table><tr><th>Option</th><th>Purpose</th></tr>
+<tr><td><i>(nothing)</i></td><td>start with the window</td></tr>
+<tr><td><code>--headless</code></td><td>start without a window</td></tr>
+<tr><td><code>--source rtl</code> / <code>sim</code></td><td>dongle or simulator</td></tr>
+<tr><td><code>--probe</code></td><td>check the dongle</td></tr>
+<tr><td><code>--heading</code></td><td>direction to the transmitter</td></tr>
+<tr><td><code>--serve</code></td><td>web interface</td></tr>
+<tr><td><code>--daily</code></td><td>daily report</td></tr>
+<tr><td><code>--report</code></td><td>monthly files</td></tr>
+<tr><td><code>--stats</code></td><td>hourly counts in the terminal</td></tr>
+<tr><td><code>--noise</code></td><td>long-term noise floor</td></tr>
+<tr><td><code>--plot3d 1073</code></td><td>an event in three dimensions</td></tr>
+<tr><td><code>--replay</code></td><td>evaluate the archive again</td></tr>
+<tr><td><code>--make-app</code></td><td>create a start button</td></tr>
+<tr><td><code>--make-web-service</code></td><td>web interface as a background service</td></tr>
+<tr><td><code>--selftest</code></td><td>test the program</td></tr>
+<tr><td><code>--help</code></td><td>list all options</td></tr></table>
+<h2>Settings you may want to change</h2>
+<table><tr><th>Entry</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><code>[radio] gain</code></td><td>40.0</td><td>gain in dB</td></tr>
+<tr><td><code>[radio] bias_tee</code></td><td>false</td><td>supply voltage for a preamplifier on the antenna cable</td></tr>
+<tr><td><code>[detect] threshold_on</code></td><td>13.0</td><td>from how many dB an event begins; lower finds more, but also more false alarms</td></tr>
+<tr><td><code>[record] pre_roll</code>, <code>post_roll</code></td><td>3.0, 5.0</td><td>seconds recorded before and after</td></tr>
+<tr><td><code>[archive] enabled</code></td><td>false</td><td>continuous archive</td></tr>
+<tr><td><code>[ui] history</code></td><td>120.0</td><td>time depth of the waterfall in seconds</td></tr>
+<tr><td><code>[ui] alarm</code></td><td>false</td><td>sound for each event</td></tr>
+<tr><td><code>[web] port</code></td><td>8143</td><td>address of the web interface</td></tr>
+<tr><td><code>[web] daily_at</code></td><td>00:15</td><td>time of the automatic report in UTC; empty switches it off</td></tr>
+<tr><td><code>[report] theme</code>, <code>accent</code></td><td>dark, orange</td><td>appearance of the report</td></tr></table>
+<p>Changes take effect at the next start. The file <code>config.example.toml</code> explains all other entries.</p>
+<h2>Glossary</h2>
+<dl>
+<dt>Beacon</dt><dd>The transmitter whose reflections are received, here GRAVES.</dd>
+<dt>Doppler shift</dt><dd>Change in frequency caused by movement. Winds at a height of 100&nbsp;km shift an echo by a few tens of hertz.</dd>
+<dt>Noise floor</dt><dd>The level that is always there. Only what rises above it can be detected. It is given in dBFS, which can only be compared with itself.</dd>
+<dt>Radiant</dt><dd>The point in the sky from which the meteors of a shower seem to come.</dd>
+<dt>Sporadic meteors</dt><dd>Meteors that do not belong to any shower. They arrive all year round, most of them in the early morning.</dd>
+<dt>Waterfall</dt><dd>Display of strength over frequency and time, in which the newest row pushes the older ones down.</dd>
+</dl>

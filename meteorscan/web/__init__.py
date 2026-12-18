@@ -1,9 +1,9 @@
-"""Kleine Weboberflaeche fuers Heimnetz.
+"""Small web interface for the home network.
 
-Ein eigener Prozess neben dem Scanner, der nur liest: Datenbank, Ereignis-
-ordner, Archiv-Zeitstempel und Protokoll.  So laesst er sich jederzeit
-starten und beenden, ohne den Empfang anzufassen - auch mitten in einem
-Strom wie den Geminiden.
+A process of its own next to the scanner that only reads: database, event
+folders, archive time stamps and log.  It can thus be started and stopped at
+any time without touching the reception - even in the middle of a shower
+like the Geminids.
 """
 from .server import Station, ReportJob, lan_client, make_server, serve
 

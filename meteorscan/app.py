@@ -1,4 +1,4 @@
-"""Einstiegspunkt: Argumente auswerten, Kette aufbauen, GUI starten."""
+"""Entry point: parse arguments, build the chain, start the GUI."""
 from __future__ import annotations
 
 import argparse
@@ -241,9 +241,9 @@ def apply_args(cfg: Config, args: argparse.Namespace) -> None:
                              "the computed frequency of known aircraft"))
     if args.lo_offset is not None:
         cfg.radio.lo_offset = args.lo_offset
-    # Eine halbe Koordinate ist der leiseste Fehler in der ganzen
-    # Konfiguration: der Berichtskopf laesst die Zeile einfach weg, und
-    # gesagt wird nichts.  Man sucht dann lange an der falschen Stelle.
+    # Half a coordinate is the quietest error in the whole configuration:
+    # the report header simply leaves the line out, and nothing is said. One
+    # then searches for a long time in the wrong place.
     lat, lon = cfg.station.lat, cfg.station.lon
     if (lat is None) != (lon is None):
         fehlt, da = ("lon", "lat") if lon is None else ("lat", "lon")
@@ -252,9 +252,10 @@ def apply_args(cfg: Config, args: argparse.Namespace) -> None:
               "header then shows no coordinates, and aircraft matching "
               "does not inherit them."))
 
-    # Der Standort steht einmal unter [station]; ADS-B erbt ihn, wenn dort
-    # nichts eigenes eingetragen ist - aber nur vollstaendig.  Sonst wanderte
-    # ``rx_lon = None`` weiter und faellt erst tief in der Geometrie auf.
+    # The location is given once under [station]; ADS-B inherits it if
+    # nothing of its own is entered there - but only completely.  Otherwise
+    # ``rx_lon = None`` would travel on and surface only deep in the
+    # geometry.
     if cfg.adsb.rx_lat is None and lat is not None and lon is not None:
         cfg.adsb.rx_lat = lat
         cfg.adsb.rx_lon = lon
@@ -262,7 +263,7 @@ def apply_args(cfg: Config, args: argparse.Namespace) -> None:
 
 
 def heading_text(cfg: Config) -> str | None:
-    """Richtung zum Sender als Zeile - oder None, wenn der Standort fehlt."""
+    """Direction to the transmitter as a line - or None without a location."""
     if cfg.station.lat is None or cfg.station.lon is None:
         return None
     from .adsb.geometry import Site, heading
@@ -276,19 +277,18 @@ def build_pipeline(cfg: Config, source_kind: str,
                    detect: bool = True) -> Pipeline:
     if source_kind == "rtl":
         source = RtlSdrSource(cfg.radio)
-        # Ein bekannter Oszillatorfehler wird hier herausgerechnet: das Signal
-        # erscheint um diesen Betrag zu tief, also mischen wir entsprechend
-        # weniger weit herunter.
+        # A known oscillator error is removed here: the signal appears too
+        # low by this amount, so we mix down correspondingly less.
         shift = (cfg.radio.signal_freq - cfg.radio.tune_freq
                  - cfg.radio.lo_offset)
     else:
-        # Der Simulator liefert schon Basisband, der Traeger liegt auf 0 Hz.
+        # The simulator already delivers baseband, the carrier is at 0 Hz.
         source = SimulatorSource(cfg.sim)
         shift = 0.0
     pipe = Pipeline(source, cfg.dsp, shift=shift, watchdog=cfg.watchdog)
 
-    # Detektor und Rekorder brauchen die Frequenzachse und die Zeilenrate der
-    # fertigen Kette, werden also erst danach angehaengt.
+    # Detector and recorder need the frequency axis and the row rate of the
+    # finished chain, so they are attached only afterwards.
     if detect:
         row_rate = pipe.sample_rate / cfg.dsp.hop
         pipe.detector = Detector(pipe.freqs, row_rate, cfg.detect)
@@ -324,9 +324,9 @@ def build_pipeline(cfg: Config, source_kind: str,
             pipe.calibrate_apply = cfg.adsb.calibrate_apply
 
     if cfg.noise.enabled:
-        # Haengt bewusst nicht an cfg.record.enabled: der Noise Floor kostet
-        # 110 kB je Tag und ist die einzige Groesse, die sich spaeter nicht
-        # mehr rekonstruieren laesst, wenn kein Archiv lief.
+        # Deliberately does not depend on cfg.record.enabled: the noise
+        # floor takes 110 kB per day and is the only quantity that cannot be
+        # reconstructed later if no archive was running.
         from pathlib import Path
 
         from .record.noiselog import NoiseLog
@@ -346,24 +346,25 @@ def build_pipeline(cfg: Config, source_kind: str,
     return pipe
 
 
-#: Wohin der Simulator schreibt, solange niemand etwas anderes sagt.
+#: Where the simulator writes as long as nobody says otherwise.
 SIM_EVENTS = "events-sim"
 SIM_ARCHIVE = "archive-sim"
 
 
 def sim_paths(cfg: Config, args: argparse.Namespace) -> list[str]:
-    """Simulator-Laeufe von den echten Daten fernhalten.
+    """Keep simulator runs away from the real data.
 
-    Ohne das landeten kuenstliche Meteore in derselben events.db wie die
-    echten - am 12.12.2026 zwei Stueck, mitten in den Geminiden, und der
-    Tagesbericht haette sie mitgezaehlt.  Die Datenbank kennt die Quelle
-    nicht, nur meta.json im Ereignisordner; hinterher sind sie also kaum
-    noch zu finden.  Deshalb gilt die Trennung schon beim Schreiben.
+    Without this, artificial meteors ended up in the same events.db as the
+    real ones - two of them on 2026-12-12, in the middle of the Geminids,
+    and the daily report would have counted them.  The database does not
+    know the source, only meta.json in the event folder does; afterwards
+    they are thus hard to find.  Hence the separation already applies when
+    writing.
 
-    Nur fuer den Live-Lauf: --daily, --stats und --serve laufen ebenfalls
-    mit ``source = "sim"``, sobald die Konfiguration keine Quelle nennt,
-    und sollen weiterhin die echten Daten lesen.  Ein ausdrueckliches
-    --events oder --archive sticht.
+    Only for the live run: --daily, --stats and --serve also run with
+    ``source = "sim"`` as soon as the configuration names no source, and
+    should keep reading the real data.  An explicit --events or --archive
+    takes precedence.
     """
     notes = []
     if args.events is None and cfg.record.enabled:
@@ -377,12 +378,12 @@ def sim_paths(cfg: Config, args: argparse.Namespace) -> list[str]:
 
 
 def events_db(cfg: Config, given: str) -> str:
-    """Die Ereignisdatenbank zu einem Schalter wie ``--daily [DATENBANK]``.
+    """The event database for an option like ``--daily [DATABASE]``.
 
-    Ohne Angabe folgt sie ``[record] directory``.  Frueher stand dort fest
-    ``events/events.db`` - wer zwei Instanzen mit getrennten Verzeichnissen
-    betreibt, bekam damit von beiden denselben Bericht, naemlich den einer
-    dritten Datenbank, die vielleicht gar nicht gemeint war.
+    Without a value it follows ``[record] directory``.  It used to be fixed
+    to ``events/events.db`` - whoever runs two instances with separate
+    directories got the same report from both, namely that of a third
+    database that was perhaps not meant at all.
     """
     from pathlib import Path
 
@@ -405,10 +406,10 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"[ui] language: {exc}")
     apply_args(cfg, args)
 
-    # Diese drei standen frueher vor dem Laden der Konfiguration und
-    # konnten ihr darum nicht folgen.  Ohne Konfigurationsdatei liefert
-    # ``Config.load(None)`` die Vorgaben, es aendert sich also nichts -
-    # ausser dass ``[record] directory`` jetzt gilt.
+    # These three used to come before the configuration was loaded and
+    # therefore could not follow it.  Without a configuration file
+    # ``Config.load(None)`` returns the defaults, so nothing changes -
+    # except that ``[record] directory`` now applies.
     if args.stats is not None:
         return run_stats(events_db(cfg, args.stats))
     if args.noise is not None:
@@ -449,9 +450,9 @@ def main(argv: list[str] | None = None) -> int:
         from pathlib import Path
 
         from .web import serve
-        # Absolut, weil die Berichte in einem Kindprozess entstehen - der
-        # soll dieselbe Konfiguration sehen, egal was er fuer ein
-        # Arbeitsverzeichnis erbt.
+        # Absolute, because the reports are created in a child process - it
+        # should see the same configuration, no matter which working
+        # directory it inherits.
         config = (str(Path(args.config).resolve())
                   if args.config and Path(args.config).is_file() else None)
         return serve(cfg, config, host=args.serve_host,
@@ -478,10 +479,9 @@ def main(argv: list[str] | None = None) -> int:
     window = MainWindow(pipeline, cfg)
     pipeline.start()
     window.show()
-    # flush wie im kopflosen Lauf: leitet das Startobjekt die Ausgabe in eine
-    # Datei um, bliebe diese Zeile sonst im 8-kB-Puffer stehen - das
-    # Protokoll waere die ganze Nacht leer und bei einem harten Abbruch fuer
-    # immer verloren.
+    # flush as in the headless run: if the launcher redirects the output to
+    # a file, this line would otherwise stay in the 8 kB buffer - the log
+    # would be empty all night and lost forever after a hard abort.
     print(pipeline.describe(), flush=True)
     heading = heading_text(cfg)
     if heading:
@@ -490,12 +490,12 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def app_icon(source: str = ""):
-    """Fenster- und Dock-Icon als ``QIcon``.
+    """Window and dock icon as a ``QIcon``.
 
-    Qt sucht sich aus den hinterlegten Groessen die passende heraus, statt
-    eine einzige zu skalieren - ein hochgerechnetes 32-Pixel-Bild sieht im
-    Dock sichtbar weich aus.  512 bleibt aussen vor: das Dock zeigt
-    hoechstens 128 Punkte, und die grosse Fassung kostet allein 210 ms.
+    Qt picks the fitting one from the sizes provided instead of scaling a
+    single one - an enlarged 32 pixel image looks visibly soft in the dock.
+    512 is left out: the dock shows 128 points at most, and the large
+    version alone costs 210 ms.
     """
     from pyqtgraph.Qt import QtGui
 
@@ -510,7 +510,7 @@ def app_icon(source: str = ""):
 
 
 def run_make_icon(cfg: Config, target: str) -> int:
-    """Das Programmicon in die drei ueblichen Formate schreiben."""
+    """Write the program icon in the three usual formats."""
     from pathlib import Path
 
     from .ui.icon import write_icns, write_ico, write_png
@@ -530,24 +530,24 @@ def run_make_icon(cfg: Config, target: str) -> int:
     return 0
 
 
-#: Diese Schalter steuern das Bauen selbst und gehoeren nicht ins
-#: Startskript.  ``--config`` wird eigens als absoluter Pfad eingetragen.
+#: These options control the building itself and do not belong in the start
+#: script.  ``--config`` is entered separately as an absolute path.
 _BUILD_FLAGS = ("--make-app", "--make-icon", "--config", "--make-app-log")
-#: Dieselbe Rolle, aber ohne Wert - hier darf nichts verschluckt werden.
+#: The same role, but without a value - nothing may be swallowed here.
 _BUILD_SWITCHES = ("--make-app-awake",)
 
 
 def _passthrough(argv: list[str]) -> list[str]:
-    """Alles ausser den Bau-Schaltern - das kommt ins Startskript.
+    """Everything except the build options - that goes into the start script.
 
-    So schreibt man den Aufruf genau so hin, wie er spaeter laufen soll,
-    und setzt nur ``--make-app`` davor::
+    So one writes the call exactly as it should run later and only puts
+    ``--make-app`` in front of it::
 
         python -m meteorscan --config config.toml --make-app . --source rtl
 
-    Ein Wert wird nur dann mitverschluckt, wenn er nicht selbst wie ein
-    Schalter aussieht - ``--make-app --source rtl`` legt das Paket also im
-    Arbeitsverzeichnis an und behaelt ``--source rtl``.
+    A value is swallowed along only if it does not look like an option
+    itself - ``--make-app --source rtl`` thus creates the bundle in the
+    working directory and keeps ``--source rtl``.
     """
     out: list[str] = []
     skip = False
@@ -569,7 +569,7 @@ def _passthrough(argv: list[str]) -> list[str]:
 
 
 def run_make_web_service(cfg: Config, args) -> int:
-    """Hintergrunddienst fuer die Weboberflaeche schreiben und erklaeren."""
+    """Write the background service for the web interface and explain it."""
     from pathlib import Path
 
     from .bundle import make_web_service
@@ -598,7 +598,7 @@ def run_make_web_service(cfg: Config, args) -> int:
 
 
 def run_make_app(cfg: Config, args) -> int:
-    """Startobjekt fuer den Schreibtisch anlegen."""
+    """Create a launcher for the desktop."""
     from pathlib import Path
 
     from .bundle import make_launcher
@@ -607,8 +607,8 @@ def run_make_app(cfg: Config, args) -> int:
         print(f"{cfg.ui.icon} does not exist")
         return 1
 
-    # Die Konfiguration wird als absoluter Pfad hinterlegt: das Startobjekt
-    # laeuft spaeter aus dem Finder, nicht aus diesem Arbeitsverzeichnis.
+    # The configuration is stored as an absolute path: the launcher later
+    # runs from the Finder, not from this working directory.
     config = str(Path(args.config).resolve()) if Path(args.config).is_file() \
         else None
     extra = tuple(_passthrough(sys.argv[1:]))
@@ -648,11 +648,11 @@ def run_make_app(cfg: Config, args) -> int:
 
 
 def run_replay(cfg: Config, targets: list[str]) -> int:
-    """Archiv erneut durch den Detektor schicken.
+    """Send an archive through the detector again.
 
-    Damit lassen sich vergangene Naechte mit geaenderten Schwellwerten neu
-    auswerten - ohne Empfaenger, ohne Echtzeit.  IQ steckt nicht im Archiv,
-    also entstehen dabei PNG und Metadaten, aber kein WAV.
+    This way past nights can be evaluated anew with changed thresholds -
+    without a receiver, without real time.  The archive contains no IQ, so
+    PNG and metadata are created, but no WAV.
     """
     import collections
     from datetime import datetime, timezone
@@ -716,7 +716,7 @@ def run_replay(cfg: Config, targets: list[str]) -> int:
 
 def run_report(db_path: str, out_dir: str,
                archive_dir: str | None = None) -> int:
-    """Colorgramm und Stundenraten-Export je Monat schreiben."""
+    """Write colorgramme and hourly rate export per month."""
     from pathlib import Path
 
     from .report import (from_archive, load, monthly_filename, write_colorgram,
@@ -766,7 +766,7 @@ def run_report(db_path: str, out_dir: str,
 
 
 def run_plot3d(cfg: Config, args) -> int:
-    """Ein einzelnes Ereignis raeumlich darstellen."""
+    """Show a single event in space."""
     import sqlite3
     from datetime import datetime, timezone
     from pathlib import Path
@@ -824,13 +824,13 @@ def run_plot3d(cfg: Config, args) -> int:
         except ValueError:
             raise SystemExit("--plot3d-view needs ELEVATION,AZIMUTH")
 
-    # Fenster bestimmen.  Zeit und Frequenz getrennt: wer die Zeitspanne von
-    # Hand setzt, will deshalb noch lange nicht das ganze Band sehen - und
-    # schon gar nicht ein schmales Band um 0 Hz, in dem sein Ereignis bei
-    # -94 Hz gar nicht vorkommt.
+    # Determine the window.  Time and frequency separately: whoever sets the
+    # time span by hand does not therefore want to see the whole band - and
+    # certainly not a narrow band around 0 Hz that does not even contain
+    # their event at -94 Hz.
     #
-    # Zugeschnitten wird nur, wenn das Ereignis bekannt ist: bei einem blossen
-    # Zeitpunkt gibt es keine Ausdehnung, an die sich etwas anpassen liesse.
+    # It is cropped only if the event is known: for a mere point in time
+    # there is no extent to adapt anything to.
     auto = str(args.plot3d_span).strip().lower() == "auto"
     span, f_center, bw = 20.0, 0.0, args.bw
     time_fit = band_fit = False
@@ -877,8 +877,8 @@ def run_plot3d(cfg: Config, args) -> int:
     out = Path(args.plot3d_out) if args.plot3d_out else default
     out.parent.mkdir(parents=True, exist_ok=True)
     shown = times[-1] - times[0]
-    # Beide Achsen einzeln benennen: "zugeschnitten" ueber einem Bild, das
-    # das ganze Band zeigt, waere schlicht falsch.
+    # Name both axes individually: "cropped" above an image that shows the
+    # whole band would simply be wrong.
     cut = {(True, True): tr("cropped to the event"),
            (True, False): tr("time cropped to the event"),
            (False, True): tr("band cropped to the event"),
@@ -902,16 +902,16 @@ def run_plot3d(cfg: Config, args) -> int:
 
 
 def run_daily(cfg: Config, args) -> int:
-    """Tagesbericht als eigenstaendige HTML-Datei."""
+    """Daily report as a self-contained HTML file."""
     from datetime import date, datetime, timedelta, timezone
     from pathlib import Path
 
     from .report import collect_daily, newest_day, write_daily
     from .report.theme import resolve
 
-    # Farbschema und Akzent vorab pruefen.  Sie werden erst ganz am Ende
-    # gebraucht - ein Tippfehler wuerde sonst nach Minuten Archivarbeit als
-    # Ausnahme herausfallen, und die Arbeit waere umsonst gewesen.
+    # Check color scheme and accent beforehand.  They are needed only at the
+    # very end - a typo would otherwise drop out as an exception after
+    # minutes of archive work, and the work would have been for nothing.
     farbe = args.daily_theme or cfg.report.theme
     akzent = args.daily_accent or cfg.report.accent
     try:
@@ -939,11 +939,11 @@ def run_daily(cfg: Config, args) -> int:
     if archive is None and cfg.archive.enabled:
         archive = cfg.archive.directory
 
-    # Den Noise Floor dieses Tages aus dem Archiv nachtragen, bevor der
-    # Bericht ihn einsammelt.  Ohne das zeigt ein Bericht, der nach einer
-    # Nacht ohne laufende Reihe gebaut wird, den Abschnitt gar nicht - und
-    # zwar kommentarlos.  Gerechnet wird nur, was fehlt: eine bereits
-    # erfasste Stunde wird an ihrer Zeitspanne erkannt und uebersprungen.
+    # Add the noise floor of this day from the archive before the report
+    # collects it.  Without that, a report built after a night without a
+    # running series does not show the section at all - and without a
+    # comment.  Only what is missing is calculated: an hour already covered
+    # is recognized by its time span and skipped.
     if archive and not args.daily_no_noise and cfg.noise.enabled:
         try:
             report_day = day or newest_day(datenbank)
@@ -1010,7 +1010,7 @@ def run_daily(cfg: Config, args) -> int:
 
 
 def run_stats(db_path: str) -> int:
-    """Stundenraten aus der Ereignisdatenbank."""
+    """Hourly rates from the event database."""
     import sqlite3
     from pathlib import Path
 
@@ -1042,7 +1042,7 @@ def run_stats(db_path: str) -> int:
             totals[kind] += n
             total += n
             line += f"{n:>12}"
-        # Meteore ohne Stoerungen und Flugzeuge als Balken
+        # Meteors without interference and aircraft as bars
         meteors = sum(counts.get(k, 0) for k in
                       ("underdense", "overdense", "head_echo"))
         print(f"{line}{total:>8}   {'#' * min(meteors, 60)}")
@@ -1054,7 +1054,7 @@ def run_stats(db_path: str) -> int:
 
 
 def run_noise(db_path: str, out_path: str, days: float | None) -> int:
-    """Noise-Floor-Langzeitreihe zeichnen und die Kennzahlen ausgeben."""
+    """Draw the long-term noise floor series and print the key figures."""
     from pathlib import Path
 
     from .report import noise as noisereport
@@ -1097,8 +1097,8 @@ def run_noise(db_path: str, out_path: str, days: float | None) -> int:
     else:
         print(("  interference lines  none - the maximum wanders, as it "
               "should for pure noise"))
-    # Die Steigung ueber weniger als drei Tage sagt nichts: ein einziger
-    # verregneter Nachmittag kippt sie um mehrere dB je Tag.
+    # The slope over less than three days says nothing: a single rainy
+    # afternoon tips it by several dB per day.
     if series.hours >= 72.0:
         drift = series.drift_db_per_day()
         print((f"  drift           {drift:+8.3f} dB per day  "
@@ -1120,10 +1120,10 @@ def run_noise(db_path: str, out_path: str, days: float | None) -> int:
 
 
 def run_noise_scan(cfg: Config, targets: list[str]) -> int:
-    """Noise Floor nachtraeglich aus dem Spektrogramm-Archiv nachtragen.
+    """Add the noise floor from the spectrogram archive afterwards.
 
-    Der Lauf ist wiederholbar: das Zeitraster ist fest, ein zweiter Durchgang
-    ueberschreibt dieselben Abschnitte mit denselben Werten.
+    The run is repeatable: the time grid is fixed, a second pass overwrites
+    the same sections with the same values.
     """
     import time
     from pathlib import Path
@@ -1151,9 +1151,9 @@ def run_noise_scan(cfg: Config, targets: list[str]) -> int:
         total += written
     dt = time.perf_counter() - t0
     if not total:
-        # Nicht dasselbe wie "kein Archiv": hier lag schon alles vor.  Die
-        # frueher gemeinsame Meldung schickte einen auf die Suche nach einem
-        # Pfadfehler, den es gar nicht gab.
+        # Not the same as "no archive": here everything was already there.
+        # The message that used to be shared sent people looking for a path
+        # error that did not exist.
         print(("Nothing to add - the series already covers these "
               f"{len(found)} archive files ({dt:.1f} s)"))
     else:
@@ -1163,14 +1163,14 @@ def run_noise_scan(cfg: Config, targets: list[str]) -> int:
 
 
 def run_headless(pipeline: Pipeline, heading: str | None = None) -> int:
-    """Ohne GUI: laufen lassen und Ereignisse melden (fuer den Raspberry Pi)."""
+    """Without GUI: run and report events (for the Raspberry Pi)."""
     import time
     from datetime import datetime, timezone
 
-    # Ohne flush landet die Ausgabe im 8-kB-Puffer, sobald sie nicht auf ein
-    # Terminal, sondern in eine Datei oder Pipe geht - bei einem Nachtlauf mit
-    # "> scanner.log" bliebe die Datei stundenlang leer, und bei einem harten
-    # Abbruch waere der Puffer verloren.
+    # Without flush the output ends up in the 8 kB buffer as soon as it goes
+    # not to a terminal but to a file or pipe - during a night run with ">
+    # scanner.log" the file would stay empty for hours, and after a hard
+    # abort the buffer would be lost.
     print(pipeline.describe(), flush=True)
     if heading:
         print(f"Antenna to {heading}", flush=True)
@@ -1182,11 +1182,11 @@ def run_headless(pipeline: Pipeline, heading: str | None = None) -> int:
     floor = 0.0
     try:
         while True:
-            pipeline.drain()          # Anzeigequeue leerhalten
-            # Ein neuer Minutenwert wird gemeldet, sobald er sich merklich
-            # bewegt hat.  In einer ruhigen Nacht steht dadurch alle paar
-            # Stunden eine Zeile im Protokoll - genug, um am Morgen zu sehen,
-            # ob der Empfaenger die ganze Zeit dasselbe gehoert hat.
+            pipeline.drain()          # keep the display queue empty
+            # A new value for a minute is reported as soon as it has moved
+            # noticeably.  On a quiet night this puts a line in the log
+            # every few hours - enough to see in the morning whether the
+            # receiver heard the same thing all the time.
             current = pipeline.get_stats().noise_floor_db
             if current and abs(current - floor) > 0.5:
                 stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")

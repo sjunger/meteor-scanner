@@ -1,4 +1,4 @@
-"""Wasserfallanzeige mit Frequenz- und Zeitachse."""
+"""Waterfall display with frequency and time axis."""
 from __future__ import annotations
 
 import time
@@ -26,13 +26,13 @@ KIND_COLORS = {
 
 
 class UtcAxis(pg.AxisItem):
-    """Zeitachse: Koordinate ist das Alter in Sekunden, Beschriftung UTC."""
+    """Time axis: the coordinate is the age in seconds, the label UTC."""
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.now = time.time()
 
-    def tickStrings(self, values, scale, spacing):  # noqa: N802 (Qt-Stil)
+    def tickStrings(self, values, scale, spacing):  # noqa: N802 (Qt style)
         out = []
         fmt = "%H:%M:%S" if spacing < 60 else "%H:%M"
         for age in values:
@@ -42,7 +42,7 @@ class UtcAxis(pg.AxisItem):
 
 
 class WaterfallView(pg.GraphicsLayoutWidget):
-    """Spektrum oben, Wasserfall darunter - gemeinsame Frequenzachse."""
+    """Spectrum on top, waterfall below - common frequency axis."""
 
     def __init__(self, freqs: np.ndarray, row_rate: float,
                  history: float = 120.0, colormap: str = "viridis") -> None:
@@ -58,7 +58,7 @@ class WaterfallView(pg.GraphicsLayoutWidget):
         self._levels = (-120.0, -60.0)
         self.paused = False
 
-        # -- Spektrum (aktuelle Zeile) ------------------------------------
+        # -- Spectrum (current row) ---------------------------------------
         self.spectrum_plot = self.addPlot(row=0, col=0)
         self.spectrum_plot.setMenuEnabled(False)
         self.spectrum_plot.showGrid(x=True, y=True, alpha=0.25)
@@ -72,21 +72,21 @@ class WaterfallView(pg.GraphicsLayoutWidget):
             self.freqs, self._peak_hold, pen=pg.mkPen("#e0b040", width=1,
                                                       style=QtCore.Qt.PenStyle.DotLine))
 
-        # -- Wasserfall ---------------------------------------------------
+        # -- Waterfall ----------------------------------------------------
         self.time_axis = UtcAxis(orientation="left")
         self.wf_plot = self.addPlot(row=1, col=0,
                                     axisItems={"left": self.time_axis})
         self.wf_plot.setMenuEnabled(False)
         self.wf_plot.setLabel("bottom", tr("Offset from the carrier"), units="Hz")
         self.wf_plot.setLabel("left", tr("Time (UTC)"))
-        self.wf_plot.getViewBox().invertY(True)   # neueste Zeile oben
+        self.wf_plot.getViewBox().invertY(True)   # newest row on top
         self.wf_plot.setXLink(self.spectrum_plot)
 
         self.image = pg.ImageItem(axisOrder="row-major")
         self.image.setLookupTable(colormaps.lut(colormap))
         self.wf_plot.addItem(self.image)
 
-        # Marker der erkannten Ereignisse - Farbe nach Art
+        # Markers of the detected events - color by kind
         self.event_markers = pg.ScatterPlotItem(pxMode=True, brush=None)
         self.wf_plot.addItem(self.event_markers)
 
@@ -107,13 +107,13 @@ class WaterfallView(pg.GraphicsLayoutWidget):
         self.wf_plot.addItem(self.readout)
         self.scene().sigMouseMoved.connect(self._on_mouse)
 
-    # -- Geometrie / Skalierung ------------------------------------------
+    # -- Geometry / scaling ------------------------------------------------
     def _apply_geometry(self) -> None:
-        """Bilddaten setzen und in Frequenz/Zeit-Koordinaten einpassen.
+        """Set the image data and fit it into frequency/time coordinates.
 
-        Reihenfolge ist wichtig: ``setRect`` rechnet die Transformation aus der
-        Bildgroesse aus und bleibt wirkungslos, solange das ImageItem noch
-        keine Daten hat.
+        The order matters: ``setRect`` calculates the transformation from
+        the image size and has no effect as long as the ImageItem has no
+        data yet.
         """
         self.image.setImage(self._buf, levels=self._levels, autoLevels=False)
         span = float(self.freqs[-1] - self.freqs[0])
@@ -149,7 +149,7 @@ class WaterfallView(pg.GraphicsLayoutWidget):
     def reset_peak_hold(self) -> None:
         self._peak_hold[:] = -200.0
 
-    # -- Daten ------------------------------------------------------------
+    # -- Data --------------------------------------------------------------
     def add_frames(self, frames: list[SpectrumFrame]) -> None:
         if not frames or self.paused:
             return
@@ -159,11 +159,11 @@ class WaterfallView(pg.GraphicsLayoutWidget):
             self._buf[:] = rows[-self._rows:][::-1]
         else:
             self._buf[n:] = self._buf[:-n]
-            self._buf[:n] = rows[::-1]      # neueste Zeile nach oben
+            self._buf[:n] = rows[::-1]      # newest row to the top
         self._newest_ts = frames[-1].timestamp
 
         self.time_axis.now = self._newest_ts
-        self.time_axis.picture = None       # Neuzeichnen der Beschriftung
+        self.time_axis.picture = None       # redraw the labels
         self.time_axis.update()
 
         self.image.setImage(self._buf, levels=self._levels, autoLevels=False)
@@ -173,7 +173,7 @@ class WaterfallView(pg.GraphicsLayoutWidget):
         self.peak_curve.setData(self.freqs, self._peak_hold)
 
     def set_events(self, events) -> None:
-        """Erkannte Ereignisse im Wasserfall markieren."""
+        """Mark detected events in the waterfall."""
         if self.paused:
             return
         spots = []
@@ -191,7 +191,7 @@ class WaterfallView(pg.GraphicsLayoutWidget):
             })
         self.event_markers.setData(spots)
 
-    # -- Cursor -----------------------------------------------------------
+    # -- Cursor ------------------------------------------------------------
     def _on_mouse(self, pos) -> None:
         vb = self.wf_plot.getViewBox()
         if not self.wf_plot.sceneBoundingRect().contains(pos):

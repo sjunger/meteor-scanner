@@ -1,37 +1,35 @@
-"""Langzeitaufzeichnung des Noise Floor.
+"""Long-term record of the noise floor.
 
-Der Detektor arbeitet relativ: er meldet, wie weit ein Ereignis ueber dem
-Rauschen liegt.  Damit ist er gegen einen driftenden Noise Floor
-unempfindlich - und blind dafuer.  Steigt der Noise Floor ueber Wochen um
-6 dB, faellt genau die Haelfte der schwaechsten Meteore unter die Schwelle,
-ohne dass irgendetwas im Betrieb darauf hinweist.  Die Zaehlrate sinkt, und
-man haelt es fuer den Himmel.
+The detector works relatively: it reports how far an event rises above the
+noise.  That makes it insensitive to a drifting noise floor - and blind to
+it.  If the noise floor rises by 6 dB over weeks, exactly the weakest half
+of the meteors falls below the threshold without anything in operation
+pointing to it.  The count drops, and one takes it for the sky.
 
-Hier wird der Noise Floor deshalb mitgeschrieben: eine Zeile je Minute in
-dieselbe Datenbank, in der auch die Ereignisse stehen.  Gemessen kostet ein
-Abschnitt 129 Byte, ein Jahr Dauerbetrieb also 66 MB - gegenueber 300 GB
-Spektrogramm-Archiv ist das nichts, und anders als das Archiv wird es nie
-geloescht.
+That is why the noise floor is recorded here: one row per minute in the same
+database that holds the events.  Measured, a section takes 129 bytes, a year
+of continuous operation thus 66 MB - next to 300 GB of spectrogram archive
+that is nothing, and unlike the archive it is never deleted.
 
-**Was gemessen wird.**  Je Zeile der Median ueber alle Frequenzbins.  Ein
-Meteor belegt ein bis drei von ueber achthundert Bins; der Median bleibt von
-ihm unberuehrt.  Ein Breitbandimpuls hebt dagegen das ganze Band - und wird
-so als solcher erkennbar, statt den Noise Floor zu verfaelschen.
+**What is measured.**  For each row, the median over all frequency bins.  A
+meteor occupies one to three of more than eight hundred bins; the median is
+untouched by it.  A broadband impulse, on the other hand, raises the whole
+band - and thus can be recognized as such instead of distorting the noise
+floor.
 
-**Warum ein getrimmtes Mittel und kein Median ueber die Minute.**  Das Archiv
-speichert in Schritten von 0.5 dB, und der Bandmedian einer Zeile nimmt an
-einer ruhigen Nacht ganze zehn verschiedene Werte an.  Ein Median darueber
-laege also selbst auf dem groben Raster und zeigte Treppen statt Drift.  Das
-Mittel ueber siebenhundert Zeilen loest dagegen 0.02 dB auf - das Rauschen
-verteilt die Werte ueber die Stufen und wirkt wie ein Dither.  Getrimmt wird
-es (nur das mittlere Achtzigstel), damit einzelne Impulszeilen nicht doch
-noch hineinregieren.
+**Why a trimmed mean and not a median over the minute.**  The archive stores
+in steps of 0.5 dB, and on a quiet night the band median of a row takes on
+just ten different values.  A median of those would itself sit on the coarse
+grid and show steps instead of drift.  The mean over seven hundred rows,
+however, resolves 0.02 dB - the noise spreads the values over the steps and
+acts like a dither.  It is trimmed (only the middle eighty percent) so that
+single impulse rows do not interfere after all.
 
-**Was der Wert nicht ist.**  Ein Pegel in dBm.  Ohne Kalibrierung gegen eine
-bekannte Quelle ist die Angabe in dBFS und nur mit sich selbst vergleichbar -
-also genau so lange, wie Verstaerkung, FFT-Laenge und Antenne gleich bleiben.
-Die Verstaerkung wird darum mitgeschrieben; aendert sie sich, zeigt der
-Bericht einen Bruch an statt einer Drift.
+**What the value is not.**  A level in dBm.  Without calibration against a
+known source the figure is in dBFS and comparable only with itself - that
+is, exactly as long as gain, FFT length and antenna stay the same.  That is
+why the gain is recorded as well; if it changes, the report shows a break
+instead of a drift.
 """
 from __future__ import annotations
 
@@ -60,35 +58,35 @@ CREATE TABLE IF NOT EXISTS noise (
 );
 """
 
-#: Spalten, die es in frueheren Fassungen noch nicht gab.  Eine Datenbank aus
-#: einer aelteren Version soll weiterlaufen und nicht neu angelegt werden
-#: muessen - die Reihe ist ja gerade das, was man nicht wiederholen kann.
+#: Columns that did not exist in earlier versions.  A database from an older
+#: version should keep working and not have to be created anew - the series
+#: is precisely what cannot be repeated.
 MIGRATIONS = {"bins": "INTEGER NOT NULL DEFAULT 0"}
 
 
 @dataclass
 class NoiseSample:
-    """Ein Zeitabschnitt, zusammengefasst."""
+    """A section of time, summarized."""
     t: float
     rows: int
-    #: Getrimmtes Mittel der Bandmediane - der eigentliche Noise Floor.
+    #: Trimmed mean of the band medians - the actual noise floor.
     floor_db: float
-    #: 10. und 90. Perzentil derselben Werte.  Ihr Abstand ist ein Mass fuer
-    #: die Unruhe: an einer stillen Antenne lagen 0.05 dB dazwischen, an
-    #: einer gestoerten 0.9 dB.
+    #: 10th and 90th percentile of the same values.  Their distance is a
+    #: measure of the restlessness: with a quiet antenna they were 0.05 dB
+    #: apart, with a disturbed one 0.9 dB.
     quiet_db: float
     loud_db: float
-    #: Breitbandimpulse je Minute.
+    #: Broadband impulses per minute.
     impulses: float
-    #: Staerkste Ueberhoehung eines einzelnen Bins ueber den Noise Floor,
-    #: in dB - eine Stoerlinie oder ein Dauertraeger im Band.
+    #: Largest excess of a single bin over the noise floor, in dB - an
+    #: interference line or a continuous carrier in the band.
     line_db: float
-    #: Wo diese Ueberhoehung sitzt, in Hz relativ zum Nutzsignal.
+    #: Where this excess is, in Hz relative to the wanted signal.
     line_hz: float
-    #: Zahl der Frequenzbins.  Steht mit in der Reihe, weil sich sonst nicht
-    #: sagen laesst, wie oft ein einzelner Bin rein zufaellig die staerkste
-    #: Ueberhoehung stellen darf - und ohne diese Erwartung ist jede Aussage
-    #: ueber Stoerlinien geraten.
+    #: Number of frequency bins.  It is part of the series because otherwise
+    #: there is no telling how often a single bin may hold the largest
+    #: excess purely by chance - and without that expectation any statement
+    #: about interference lines is a guess.
     bins: int = 0
 
     @property
@@ -108,18 +106,18 @@ class NoiseSample:
 def summarise(duration: float, band: np.ndarray, profile: np.ndarray,
               freqs: np.ndarray, bucket: float,
               impulse_db: float = 2.0) -> NoiseSample:
-    """Aus Bandmedianen und Binprofil einen Datenpunkt machen.
+    """Turn band medians and bin profile into one data point.
 
-    Getrennt von der Klasse, damit dieselbe Rechnung fuer den laufenden
-    Betrieb und fuer das nachtraegliche Auslesen des Archivs gilt - sonst
-    liessen sich die beiden Quellen nicht in derselben Reihe fuehren.
+    Separate from the class, so that the same calculation applies to live
+    operation and to reading the archive afterwards - otherwise the two
+    sources could not be kept in the same series.
     """
     lo, hi = np.percentile(band, [10.0, 90.0])
     middle = band[(band >= lo) & (band <= hi)]
     floor = float(middle.mean()) if len(middle) else float(band.mean())
-    # Impulse gegen genau dieses getrimmte Mittel, nicht gegen den Median:
-    # innerhalb einer Minute driftet der Noise Floor um Hundertstel, die
-    # Schwelle steht also fest genug.
+    # Impulses against exactly this trimmed mean, not against the median:
+    # within one minute the noise floor drifts by hundredths, so the
+    # threshold is steady enough.
     impulses = float(np.count_nonzero(band > floor + impulse_db))
     if len(profile):
         prof = np.quantile(np.asarray(profile), 0.25, axis=0)
@@ -135,7 +133,7 @@ def summarise(duration: float, band: np.ndarray, profile: np.ndarray,
 
 
 class NoiseLog:
-    """Sammelt Zeilen und schreibt je Intervall einen Datenpunkt."""
+    """Collects rows and writes one data point per interval."""
 
     def __init__(self, db_path: str | Path, freqs: np.ndarray,
                  row_rate: float, cfg: NoiseConfig | None = None,
@@ -146,8 +144,9 @@ class NoiseLog:
         self.row_rate = float(row_rate)
         self.gain = gain
         self.written = 0
-        #: Jede n-te Zeile geht ins Binprofil - eine je Sekunde genuegt, um
-        #: eine Stoerlinie zu finden, und haelt den Speicher klein.
+        #: Every n-th row goes into the bin profile - one per second is
+        #: enough to find an interference line, and it keeps the memory
+        #: small.
         self._every = max(1, int(round(self.row_rate)))
         self._bucket: float | None = None
         self._band: list[float] = []
@@ -156,9 +155,9 @@ class NoiseLog:
         self._db: sqlite3.Connection | None = None
         self.last: NoiseSample | None = None
 
-    # -- Aufnahme ---------------------------------------------------------
+    # -- Intake ------------------------------------------------------------
     def push(self, frame) -> NoiseSample | None:
-        """Eine Wasserfallzeile aufnehmen; gibt den fertigen Punkt zurueck."""
+        """Take in a waterfall row; returns the finished point."""
         return self.feed(frame.timestamp, frame.power_db)
 
     def feed(self, timestamp: float, power_db: np.ndarray) -> NoiseSample | None:
@@ -176,7 +175,7 @@ class NoiseLog:
         return done
 
     def flush(self) -> NoiseSample | None:
-        """Den angefangenen Abschnitt abschliessen und wegschreiben."""
+        """Close the section in progress and write it out."""
         if self._bucket is None or not self._band:
             return None
         band = np.asarray(self._band, dtype=np.float64)
@@ -187,10 +186,10 @@ class NoiseLog:
         self._band.clear()
         self._profile.clear()
         self._seen = 0
-        # Angebrochene Abschnitte - Start, Ende, Aussetzer - wuerden mit
-        # wenigen Zeilen einen unsicheren Wert in die Reihe stellen.  Die
-        # Zeilenzahl steht in der Tabelle, aber gar nicht erst schreiben ist
-        # ehrlicher als eine Zahl, der man nicht ansieht, dass sie wackelt.
+        # Incomplete sections - start, end, dropouts - would put an
+        # uncertain value from few rows into the series.  The number of rows
+        # is in the table, but not writing it at all is more honest than a
+        # number that does not show how shaky it is.
         if sample.rows < self.cfg.min_rows * self.row_rate:
             return None
         self._store(sample)
@@ -203,13 +202,13 @@ class NoiseLog:
             self._db.close()
             self._db = None
 
-    # -- Datenbank --------------------------------------------------------
+    # -- Database ----------------------------------------------------------
     def _connect(self) -> sqlite3.Connection:
         if self._db is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            # Der Rekorder schreibt in dieselbe Datei; beide tun das selten,
-            # aber die Wartezeit verhindert ein "database is locked", wenn
-            # eine Minute genau auf ein Ereignis faellt.
+            # The recorder writes to the same file; both do so rarely, but
+            # the timeout prevents a "database is locked" when a minute
+            # falls exactly on an event.
             self._db = sqlite3.connect(self.path, timeout=10.0,
                                        check_same_thread=False)
             self._db.executescript(SCHEMA)
@@ -224,9 +223,9 @@ class NoiseLog:
 
     def _store(self, sample: NoiseSample) -> None:
         db = self._connect()
-        # Ersetzen statt einfuegen: das Zeitraster ist fest, also trifft ein
-        # spaeterer Lauf ueber dasselbe Archiv genau dieselben Zeilen und
-        # ueberschreibt sie, statt die Reihe zu verdoppeln.
+        # Replace instead of insert: the time grid is fixed, so a later run
+        # over the same archive hits exactly the same rows and overwrites
+        # them instead of doubling the series.
         db.execute("INSERT OR REPLACE INTO noise (utc, t, rows, floor_db,"
                    " quiet_db, loud_db, impulses, line_db, line_hz, bins,"
                    " gain) VALUES (?,?,?,?,?,?,?,?,?,?,?)",

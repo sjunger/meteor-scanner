@@ -1,22 +1,21 @@
-"""Standardlogo des Tagesberichts - gezeichnet statt gemalt.
+"""Default logo of the daily report - drawn instead of painted.
 
-Der Berichtskopf zeigt das Logo der Station aus ``[station] logo``.  Steht
-dort nichts, bleibt der Platz leer - und ein Bericht ohne jede Marke sieht
-aus wie ein Ausdruck, nicht wie ein Messprotokoll.  Dieses Modul liefert
-die Vorgabe, die dann einspringt.
+The report header shows the logo of the station from ``[station] logo``. If
+there is nothing, the space stays empty - and a report without any mark
+looks like a printout, not like a measurement record.  This module provides
+the default that then steps in.
 
-Wie beim Programmicon entsteht sie aus Farben statt aus einer Bilddatei:
-aendert sich die Akzentfarbe, passt das Logo weiter.  Anders als das Icon
-wird es allerdings *einmal* nach ``assets/logo.png`` geschrieben und
-mitgeliefert - es braucht nur eine Groesse, und der Bericht soll ohne
-installierte Schrift auskommen:
+As with the program icon it is made from colors instead of an image file: if
+the accent color changes, the logo still fits.  Unlike the icon, however, it
+is written *once* to ``assets/logo.png`` and shipped - it needs only one
+size, and the report should get by without an installed font:
 
     python -c "from meteorscan.ui.logo import write_png; write_png()"
 
-Der Entwurf ist die Wortmarke ``meteorscan``, zweifarbig - ``meteor`` in
-der Schriftfarbe des Berichts, ``scan`` im Akzent -, davor der Meteor aus
-:mod:`meteorscan.ui.icon`.  Dieselbe Marke steht als Favicon im Reiter;
-dass beide dasselbe Zeichen tragen, ist Absicht.
+The design is the word mark ``meteorscan`` in two colors - ``meteor`` in the
+text color of the report, ``scan`` in the accent -, preceded by the meteor
+from :mod:`meteorscan.ui.icon`.  The same mark is the favicon in the tab;
+that both carry the same sign is intended.
 """
 from __future__ import annotations
 
@@ -25,22 +24,22 @@ from pathlib import Path
 from ..report.theme import DARK, Theme
 from .icon import SUPER, _streak
 
-#: Kantenhoehe der gelieferten Datei.  Der Bericht zeigt das Logo mit
-#: ``height: 44px``; 112 laesst genug Reserve fuer Bildschirme mit doppelter
-#: Punktdichte und ist zugleich die Hoehe, die gaengige Wortmarken haben.
+#: Height of the delivered file.  The report shows the logo with ``height:
+#: 44px``; 112 leaves enough reserve for displays with double pixel density
+#: and is also the height common word marks have.
 HEIGHT = 112
 
-#: Anteil der Hoehe: Schriftgrad, Meteor, Abstand zwischen beiden.  Die drei
-#: Werte sind gegen die Anzeige im Kopf abgestimmt, nicht gegen die Datei -
-#: gemessen wurde bei 44 Pixel, wo der Meteor unter 0.6 zur Schliere wird
-#: und ueber 0.8 die Schrift erdrueckt.
+#: Share of the height: font size, meteor, distance between the two.  The
+#: three values are tuned to the display in the header, not to the file -
+#: they were measured at 44 pixels, where below 0.6 the meteor turns into a
+#: smear and above 0.8 it crushes the text.
 FONT_SCALE = 0.40
 MARK_SCALE = 0.72
 GAP_SCALE = 0.16
 
-#: Schriftkandidaten in absteigender Eignung.  Der Bericht setzt seinen Text
-#: in ``-apple-system, ..., Helvetica, Arial``; die Wortmarke nimmt dieselbe
-#: Familie, damit sie im Kopf nicht als Fremdkoerper steht.
+#: Font candidates in descending order of suitability.  The report sets its
+#: text in ``-apple-system, ..., Helvetica, Arial``; the word mark uses the
+#: same family so that it does not look out of place in the header.
 FONTS = (
     ("/System/Library/Fonts/HelveticaNeue.ttc", 10),   # Medium
     ("/System/Library/Fonts/Helvetica.ttc", 0),
@@ -58,18 +57,18 @@ def _font(px: int):
             return ImageFont.truetype(path, px, index=index)
         except OSError:
             continue
-    # Die eingebaute Schrift laesst sich nicht skalieren; das Ergebnis ist
-    # unschoen, aber es entsteht ueberhaupt eines - besser als ein Abbruch.
+    # The built-in font cannot be scaled; the result is not pretty, but
+    # there is one at all - better than aborting.
     return ImageFont.load_default()
 
 
 def _mark(height: int):
-    """Der Meteor aus dem Programmicon, eng auf sein Leuchten beschnitten.
+    """The meteor from the program icon, cropped tightly to its glow.
 
-    ``_streak`` zeichnet in ein Quadrat, weil das Icon eines ist; hier
-    stuende links und unten leerer Raum, der das Logo auseinanderzoege.
-    Gezeichnet wird darum dreifach zu gross und danach auf den sichtbaren
-    Bereich zurueckgeschnitten.
+    ``_streak`` draws into a square because the icon is one; here there
+    would be empty space to the left and below that pulls the logo apart. It
+    is therefore drawn three times too large and then cut back to the
+    visible area.
     """
     from PIL import Image
 
@@ -85,12 +84,12 @@ def _rgb(colour: str) -> tuple[int, int, int]:
 
 
 def render(height: int = HEIGHT, theme: Theme = DARK):
-    """Das Logo als ``PIL.Image`` in RGBA, mit durchsichtigem Grund.
+    """The logo as a ``PIL.Image`` in RGBA, with a transparent background.
 
-    ``theme`` faerbt Wortmarke und Meteor.  Auf hellem Grund waere die
-    Schriftfarbe des dunklen Berichts (``#e6e8ea``) mit 1,23:1 unsichtbar,
-    und ein Kompromissgrau kaeme auf beiden Gruenden nur auf 3,98:1 -
-    darum wirklich zwei Fassungen statt einer, die es keiner recht macht.
+    ``theme`` colors word mark and meteor.  On a light background the text
+    color of the dark report (``#e6e8ea``) would be invisible at 1.23:1, and
+    a compromise gray would reach only 3.98:1 on both backgrounds - hence
+    really two versions instead of one that suits neither.
     """
     from PIL import Image, ImageDraw
 
@@ -101,8 +100,8 @@ def render(height: int = HEIGHT, theme: Theme = DARK):
 
     ruler = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
     text_w = int(sum(ruler.textlength(s, font=font) for s, _ in parts))
-    # Ueber das ganze Wort messen, nicht je Teil: sonst richtet sich
-    # "scan" an seiner eigenen Oberkante aus und sitzt hoeher als "meteor".
+    # Measure across the whole word, not per part: otherwise "scan" aligns
+    # to its own top edge and sits higher than "meteor".
     box = ruler.textbbox((0, 0), "".join(s for s, _ in parts), font=font)
 
     mark = _mark(int(big * MARK_SCALE))
@@ -133,14 +132,14 @@ def write_png(path: str | Path = "assets/logo.png",
 def write_pair(path: str | Path = "assets/logo.png",
                height: int = HEIGHT,
                accent: str = "orange") -> tuple[Path, Path]:
-    """Beide Fassungen: ``logo.png`` und daneben ``logo-light.png``.
+    """Both versions: ``logo.png`` and next to it ``logo-light.png``.
 
-    Der Bericht sucht das helle Geschwisterbild ueber genau diese
-    Namensregel - siehe :func:`meteorscan.report.daily._logo_for`.
+    The report finds the light sibling image by exactly this naming rule -
+    see :func:`meteorscan.report.daily._logo_for`.
 
-    ``accent`` faerbt den Wortteil ``scan`` und muss von Hand zur
-    Konfiguration passen: das Logo ist eine Datei, der Bericht kann sie
-    nicht umfaerben.  Wer ``[report] accent`` aendert, erzeugt es neu.
+    ``accent`` colors the word part ``scan`` and has to match the
+    configuration by hand: the logo is a file, the report cannot recolor it.
+    Whoever changes ``[report] accent`` generates it again.
     """
     from ..report.theme import LIGHT
 

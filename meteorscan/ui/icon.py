@@ -1,19 +1,19 @@
-"""Programmicon - gezeichnet statt mitgeliefert.
+"""Program icon - drawn instead of shipped.
 
-Ein Icon als PNG im Repository waere totes Gewicht: es muesste in jeder
-Groesse dabeiliegen, und aendert sich die Farbgebung, passt es nicht mehr.
-Hier entsteht es stattdessen bei Bedarf aus denselben Farben, die auch der
-Wasserfall benutzt - in genau der Kantenlaenge, die gerade gebraucht wird.
+An icon as a PNG in the repository would be dead weight: it would have to be
+there in every size, and if the coloring changes it no longer fits.  Here it
+is instead created on demand from the same colors the waterfall uses - in
+exactly the edge length needed at the moment.
 
-Drei Ausgaben sind moeglich:
+Three outputs are possible:
 
-* **PNG** in beliebiger Groesse - fuer das Fenster- und Dock-Icon zur
-  Laufzeit (:func:`pixels`),
-* **ICNS** fuer ein macOS-Programmpaket (:func:`write_icns`),
-* **ICO** fuer Windows (:func:`write_ico`).
+* **PNG** in any size - for the window and dock icon at run time
+  (:func:`pixels`),
+* **ICNS** for a macOS application bundle (:func:`write_icns`),
+* **ICO** for Windows (:func:`write_ico`).
 
-Das Modul kommt ohne Qt aus.  Es laesst sich damit auch kopflos pruefen und
-aus einem Skript heraus aufrufen, ohne dass ein Fenster entsteht.
+The module works without Qt.  It can thus also be tested headless and called
+from a script without a window being created.
 """
 from __future__ import annotations
 
@@ -25,23 +25,23 @@ import numpy as np
 
 from . import colormaps
 
-#: Akzentfarbe des Berichts und der Oberflaeche.
+#: Accent color of the report and the interface.
 ACCENT = (255, 115, 0)
 
-#: Vierfache Aufloesung beim Zeichnen, danach herunterrechnen.  Das ist der
-#: billigste Weg zu weichen Kanten - PIL kennt kein Antialiasing beim
-#: Fuellen von Polygonen.
+#: Four times the resolution when drawing, scaled down afterwards.  That is
+#: the cheapest way to smooth edges - PIL has no antialiasing when filling
+#: polygons.
 SUPER = 4
 
-#: Bildtypen eines ICNS-Containers, die PNG aufnehmen, mit ihrer Kantenlaenge.
-#: Mehr braucht macOS nicht; die Zwischengroessen rechnet es selbst.
+#: Image types of an ICNS container that take PNG, with their edge length.
+#: macOS needs no more; it calculates the sizes in between itself.
 ICNS_TYPES = {
-    b"ic11": 32,     # 16 pt auf Retina
-    b"ic12": 64,     # 32 pt auf Retina
+    b"ic11": 32,     # 16 pt on Retina
+    b"ic12": 64,     # 32 pt on Retina
     b"ic07": 128,
     b"ic08": 256,
     b"ic09": 512,
-    b"ic10": 1024,   # 512 pt auf Retina
+    b"ic10": 1024,   # 512 pt on Retina
 }
 
 
@@ -54,15 +54,15 @@ def _rounded_mask(size: int, radius: float):
 
 
 def _background(size: int, colormap: str):
-    """Verlauf aus dem unteren Drittel der Farbtabelle.
+    """Gradient from the lower third of the color table.
 
-    Der Wasserfall zeigt Rauschen in genau diesen Toenen; das Icon nimmt sie
-    auf, damit es neben dem Fenster nicht wie ein Fremdkoerper wirkt.
+    The waterfall shows noise in exactly these tones; the icon picks them up
+    so that it does not look out of place next to the window.
     """
     from PIL import Image
     table = colormaps.lut(colormap, 256).astype(np.float32)
-    # Oben dunkel, unten der Ton des Rauschteppichs - wie im Wasserfall,
-    # in dem neue Zeilen oben einlaufen.
+    # Dark at the top, the tone of the noise carpet at the bottom - as in
+    # the waterfall, where new rows come in at the top.
     ramp = np.linspace(0.02, 0.30, size, dtype=np.float32) * 255.0
     low = np.floor(ramp).astype(int).clip(0, 255)
     high = np.minimum(low + 1, 255)
@@ -73,15 +73,16 @@ def _background(size: int, colormap: str):
 
 
 def _streak(size: int, boost: float = 1.0):
-    """Der Meteor: ein spitz zulaufender Strich mit heissem Kopf.
+    """The meteor: a tapering streak with a hot head.
 
-    Waagerecht waere naeher an dem, was der Wasserfall zeigt - dort steht
-    eine Spur senkrecht bei fester Frequenz.  Als Sinnbild liest sich die
-    Schraege aber auf 32 Pixel noch als Meteor, die Senkrechte nicht.
+    Horizontal would be closer to what the waterfall shows - there a track
+    stands vertically at a fixed frequency.  As a symbol, however, the
+    slanted one still reads as a meteor at 32 pixels, the vertical one does
+    not.
 
-    Das Ergebnis ist RGBA und wird spaeter *aufgelegt*, nicht addiert:
-    Orange auf Blau addiert ergibt Rosa, und ein rosa Meteor waere ein
-    Rechenfehler, kein Entwurf.
+    The result is RGBA and is later *laid on top*, not added: orange added
+    to blue gives pink, and a pink meteor would be a calculation error, not
+    a design.
     """
     from PIL import Image, ImageDraw, ImageFilter
 
@@ -92,15 +93,15 @@ def _streak(size: int, boost: float = 1.0):
     tail = np.array([0.135, 0.135]) * size
     unit = (head - tail) / float(np.hypot(*(head - tail)))
     normal = np.array([-unit[1], unit[0]])
-    # Der Schweif laeuft ein Stueck ueber den Kopf hinaus: sein stumpfes
-    # Ende verschwindet dann im Leuchten und schneidet nicht sichtbar ab.
+    # The tail runs a little beyond the head: its blunt end then disappears
+    # in the glow and is not visibly cut off.
     along = head + unit * 0.045 * size - tail
 
-    # Der Schweif verjuengt sich zum Ende: viele kurze Trapeze statt eines
-    # Polygons, damit Breite und Helligkeit ueber die Laenge stetig
-    # abnehmen.  Hinter dem Kopf laeuft die Breite als Halbkreis wieder auf
-    # null - ein gerade abgeschnittener Schweif steht sonst als Keil aus
-    # dem Leuchten heraus.
+    # The tail tapers towards the end: many short trapezoids instead of one
+    # polygon, so that width and brightness decrease steadily over the
+    # length.  Behind the head the width goes back to zero as a semicircle -
+    # a tail cut off straight would otherwise stick out of the glow as a
+    # wedge.
     share = float(np.hypot(*(head - tail)) / np.hypot(*along))
     width = 0.062 * size * boost
 
@@ -122,10 +123,10 @@ def _streak(size: int, boost: float = 1.0):
     layer = Image.new("RGBA", (size, size), ACCENT + (0,))
     layer.putalpha(trail)
 
-    # Der Kopf leuchtet weiss aus: dort steckt die Energie, und ein weisser
-    # Punkt bleibt auch bei 16 Pixel Kantenlaenge sichtbar.  Gerechnet statt
-    # gezeichnet - drei uebereinandergelegte Kreise hinterlassen selbst nach
-    # dem Weichzeichnen sichtbare Raender.
+    # The head glows out to white: that is where the energy is, and a white
+    # dot stays visible even at an edge length of 16 pixels.  Calculated
+    # instead of drawn - three circles on top of each other leave visible
+    # edges even after blurring.
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     dist = np.hypot(xx - head[0], yy - head[1]) / size
     halo = np.exp(-(dist / (0.076 * boost)) ** 2)
@@ -144,10 +145,10 @@ def _streak(size: int, boost: float = 1.0):
 
 def render(size: int = 512, source: str | Path | None = None,
            colormap: str = "sdr"):
-    """Das Icon als ``PIL.Image`` in RGBA.
+    """The icon as a ``PIL.Image`` in RGBA.
 
-    ``source`` legt ein eigenes Bild auf den Grund, statt den Meteor zu
-    zeichnen - es wird eingepasst, nicht verzerrt.
+    ``source`` puts an image of your own on the background instead of
+    drawing the meteor - it is fitted, not distorted.
     """
     from PIL import Image, ImageDraw
 
@@ -156,24 +157,24 @@ def render(size: int = 512, source: str | Path | None = None,
 
     if source:
         art = Image.open(source).convert("RGBA")
-        # Einpassen mit Rand, damit nichts an der abgerundeten Ecke
-        # abgeschnitten wird.
+        # Fit it with a margin, so that nothing is cut off at the rounded
+        # corner.
         inner = int(big * 0.76)
         art.thumbnail((inner, inner), Image.LANCZOS)
         out.alpha_composite(art, ((big - art.width) // 2,
                                   (big - art.height) // 2))
     else:
-        # Unter 64 Pixel verschwindet ein massstaeblich gezeichneter Kopf
-        # beim Herunterrechnen: bei 16 Pixel Kantenlaenge waere der
-        # weissgluehende Kern eine Viertelpixel breit und mittelte sich mit
-        # dem dunklen Grund auf ein mattes Grau.  Darum waechst er relativ
-        # mit, je kleiner das Ziel ist.
+        # Below 64 pixels a head drawn to scale disappears when scaled down:
+        # at an edge length of 16 pixels the white-hot core would be a
+        # quarter of a pixel wide and average with the dark background to a
+        # dull gray.  That is why it grows relatively the smaller the target
+        # is.
         boost = 1.0 if size >= 64 else 1.0 + (64 - size) / 64.0 * 0.9
         out.alpha_composite(_streak(big, boost))
     radius = big * 0.22
     out.putalpha(_rounded_mask(big, radius))
 
-    # Feine helle Kante - ohne sie verschwimmt das Icon auf dunklem Grund.
+    # Fine light edge - without it the icon blurs into a dark background.
     edge = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     ImageDraw.Draw(edge).rounded_rectangle(
         (0, 0, big - 1, big - 1), radius=radius, outline=(255, 255, 255, 38),
@@ -184,7 +185,7 @@ def render(size: int = 512, source: str | Path | None = None,
 
 def pixels(size: int = 512, source: str | Path | None = None,
            colormap: str = "sdr") -> bytes:
-    """Das Icon als PNG-Bytes - fuer ``QPixmap.loadFromData``."""
+    """The icon as PNG bytes - for ``QPixmap.loadFromData``."""
     buf = io.BytesIO()
     render(size, source, colormap).save(buf, "PNG")
     return buf.getvalue()
@@ -201,12 +202,12 @@ def write_png(path: str | Path, size: int = 512,
 
 def write_icns(path: str | Path, source: str | Path | None = None,
                colormap: str = "sdr") -> Path:
-    """ICNS fuer macOS - ohne ``iconutil``, ohne Zwischenordner.
+    """ICNS for macOS - without ``iconutil``, without a temporary folder.
 
-    Das Format ist ein Container: Kennung, Gesamtlaenge, danach je Eintrag
-    vier Zeichen Typ, vier Byte Laenge und die PNG-Daten.  Das laesst sich
-    in zehn Zeilen schreiben und funktioniert dann auch dort, wo die
-    Entwicklerwerkzeuge von Apple fehlen.
+    The format is a container: identifier, total length, then for each entry
+    four characters of type, four bytes of length and the PNG data.  That
+    can be written in ten lines and then also works where Apple's developer
+    tools are missing.
     """
     blocks = []
     for tag, edge in ICNS_TYPES.items():

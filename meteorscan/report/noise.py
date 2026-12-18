@@ -1,16 +1,15 @@
-"""Auswertung der Noise-Floor-Langzeitreihe.
+"""Evaluation of the long-term noise floor series.
 
-Drei Fragen beantwortet die Reihe, die sich aus Ereignissen allein nicht
-beantworten lassen:
+The series answers three questions that events alone cannot answer:
 
-* **Driftet die Anlage?**  Ein ueber Wochen steigender Noise Floor bedeutet
-  Empfindlichkeitsverlust - Wasser im Kabel, ein sterbender Vorverstaerker,
-  ein neuer Stoerer in der Nachbarschaft.  Die Zaehlrate sinkt dabei, ohne
-  dass am Himmel etwas passiert waere.
-* **Wann ist es ruhig?**  Der Tagesgang zeigt, welche Stunden von
-  hausgemachtem Rauschen belastet sind.
-* **Was war in dieser Nacht los?**  Ein Sprung im Verlauf datiert einen
-  Ausfall auf die Minute genau.
+* **Is the station drifting?**  A noise floor rising over weeks means a
+  loss of sensitivity - water in the cable, a dying preamplifier, a new
+  source of interference in the neighborhood.  The count drops without
+  anything having happened in the sky.
+* **When is it quiet?**  The diurnal curve shows which hours are burdened
+  by homemade noise.
+* **What happened that night?**  A jump in the curve dates an outage to the
+  minute.
 """
 from __future__ import annotations
 
@@ -24,8 +23,8 @@ import numpy as np
 
 @dataclass
 class NoiseSeries:
-    """Die Reihe als Spaltenvektoren - so, wie sie gezeichnet wird."""
-    t: np.ndarray            # Unix-Zeit, Anfang des Abschnitts
+    """The series as column vectors - the way it is drawn."""
+    t: np.ndarray            # Unix time, start of the section
     floor_db: np.ndarray
     quiet_db: np.ndarray
     loud_db: np.ndarray
@@ -34,7 +33,7 @@ class NoiseSeries:
     line_hz: np.ndarray
     bins: np.ndarray
     rows: np.ndarray
-    gain: np.ndarray         # NaN, wo nichts hinterlegt ist
+    gain: np.ndarray         # NaN where nothing is stored
     interval: float = 60.0
 
     def __len__(self) -> int:
@@ -46,7 +45,7 @@ class NoiseSeries:
 
     @property
     def hours(self) -> float:
-        """Tatsaechlich gemessene Zeit, nicht die Spanne."""
+        """Time actually measured, not the span."""
         return float(len(self.t) * self.interval / 3600.0)
 
     @property
@@ -74,7 +73,7 @@ class NoiseSeries:
         end = float(self.t[-1]) + self.interval
         return self.between(end - days * 86400.0, end)
 
-    # -- Kennzahlen -------------------------------------------------------
+    # -- Key figures -------------------------------------------------------
     @property
     def median_db(self) -> float:
         return float(np.median(self.floor_db))
@@ -92,22 +91,22 @@ class NoiseSeries:
                 datetime.fromtimestamp(float(self.t[k]), tz=timezone.utc))
 
     def drift_db_per_day(self) -> float:
-        """Steigung des Noise Floor in dB je Tag - ueber die Tagesmediane.
+        """Slope of the noise floor in dB per day - over the daily medians.
 
-        Nicht ueber die Minutenwerte: ein einziger gestoerter Nachmittag
-        bringt tausend Punkte mit, eine ruhige Nacht ebenso viele, und die
-        Gerade folgt dann dem, was laenger gemessen wurde statt dem, was sich
-        veraendert hat.  Der Median je Tag gibt jedem Tag dasselbe Gewicht und
-        ueberlebt einen Ausfall am Nachmittag unbeschadet.
+        Not over the values per minute: a single disturbed afternoon
+        contributes a thousand points, a quiet night just as many, and the
+        line then follows what was measured longer instead of what changed.
+        The median per day gives every day the same weight and survives an
+        outage in the afternoon unharmed.
         """
         days, grid = self.grid()
         if len(days) < 3:
             return 0.0
         import warnings
         with warnings.catch_warnings():
-            # Ein Tag ohne Messzeit ist eine ganze NaN-Zeile; nanmedian warnt
-            # darueber, und die Warnung ist hier die Antwort, nicht das
-            # Problem - der Tag faellt gleich danach heraus.
+            # A day without observing time is a whole row of NaN; nanmedian
+            # warns about it, and here the warning is the answer, not the
+            # problem - the day is dropped right afterwards.
             warnings.simplefilter("ignore", RuntimeWarning)
             daily = np.nanmedian(grid, axis=1)
         good = np.isfinite(daily)
@@ -117,11 +116,11 @@ class NoiseSeries:
         return float(np.polyfit(index, daily[good], 1)[0])
 
     def gain_changes(self) -> list[tuple[datetime, float, float]]:
-        """Wo sich die Verstaerkung geaendert hat.
+        """Where the gain changed.
 
-        An diesen Stellen ist ein Sprung im Noise Floor ein Geraetewechsel
-        und keine Aussage ueber die Stoerlage - ohne diese Warnung liest man
-        ihn als Drift.
+        At these points a jump in the noise floor is a change of equipment
+        and no statement about interference - without this warning it would
+        be read as drift.
         """
         out: list[tuple[datetime, float, float]] = []
         valid = ~np.isnan(self.gain)
@@ -137,30 +136,30 @@ class NoiseSeries:
 
     def hot_bins(self, sigma: float = 5.0,
                  min_count: int = 6) -> list[tuple[float, int, float]]:
-        """Frequenzen, die auffaellig oft die staerkste Ueberhoehung stellen.
+        """Frequencies that hold the largest excess suspiciously often.
 
-        ``line_db`` allein taugt als Stoerungsanzeige nicht: das Maximum
-        ueber achthundert Frequenzbins liegt auch bei reinem Rauschen rund
-        3 dB ueber dem Noise Floor, und ueber das vorhandene Archiv
-        gemessen war seine Verteilung eine glatte Glocke genau dort - eine
-        feste dB-Schwelle haette also Rauschen als Stoerlinie gemeldet.
+        ``line_db`` alone is no good as an indicator of interference: the
+        maximum over eight hundred frequency bins lies about 3 dB above the
+        noise floor even with pure noise, and measured over the existing
+        archive its distribution was a smooth bell exactly there - a fixed
+        dB threshold would have reported noise as an interference line.
 
-        Was eine Stoerlinie von Rauschen trennt, ist nicht die Hoehe, sondern
-        die Ortstreue: sie steht immer im selben Bin.  Ueber viele Abschnitte
-        gezaehlt ist das Maximum eines rauschenden Bandes gleichverteilt, also
-        poissonverteilt mit ``lambda = Abschnitte / Bins``; ein Bin, der
-        deutlich darueber liegt, hat einen Grund.  Am eigenen Archiv (1333
-        Abschnitte, 819 Bins, lambda = 1.6) kam der haeufigste Bin auf 7
-        Treffer bei einer Schwelle von 9.7 - richtig erkanntes Nichts.
+        What separates an interference line from noise is not its height but
+        that it stays in place: it is always in the same bin.  Counted over
+        many sections, the maximum of a noisy band is uniformly distributed,
+        hence Poisson distributed with ``lambda = sections / bins``; a bin
+        that lies clearly above that has a reason.  On the own archive (1333
+        sections, 819 bins, lambda = 1.6) the most frequent bin came to 7
+        hits with a threshold of 9.7 - correctly recognized as nothing.
         """
         if len(self) < 30:
             return []
         bins = float(np.median(self.bins))
-        # NaN heisst: Reihe aus einer Fassung, die die Bin-Zahl noch nicht
-        # mitschrieb.  Ohne sie laesst sich nicht sagen, wie oft ein Bin rein
-        # zufaellig das Maximum stellen darf - dann lieber nichts melden als
-        # zu raten.  ``not (bins >= 2)`` faengt NaN mit ab; ``bins < 2``
-        # allein waere bei NaN falsch.
+        # NaN means: a series from a version that did not record the number
+        # of bins yet.  Without it there is no telling how often a bin may
+        # hold the maximum purely by chance - then better report nothing
+        # than guess.  ``not (bins >= 2)`` also catches NaN; ``bins < 2``
+        # alone would be wrong for NaN.
         if not (bins >= 2):
             return []
         values, counts = np.unique(np.round(self.line_hz, 1),
@@ -176,7 +175,7 @@ class NoiseSeries:
         return sorted(out, key=lambda row: -row[1])
 
     def hourly(self) -> tuple[np.ndarray, np.ndarray]:
-        """Median und Streubreite je Stunde des Tages, ueber alle Tage."""
+        """Median and spread per hour of the day, over all days."""
         hour = ((self.t // 3600) % 24).astype(int)
         med = np.full(24, np.nan)
         spread = np.full(24, np.nan)
@@ -188,11 +187,11 @@ class NoiseSeries:
         return med, spread
 
     def grid(self) -> tuple[list[date], np.ndarray]:
-        """Tage x 24 Stunden, Zellwert = Median des Noise Floor.
+        """Days x 24 hours, cell value = median of the noise floor.
 
-        Dieselbe Anordnung wie das Colorgramm der Ereignisse - beide
-        uebereinander gelegt zeigen, ob eine schwache Nacht am Himmel lag
-        oder am Empfaenger.
+        The same arrangement as the colorgramme of the events - laid over
+        each other, the two show whether a weak night was due to the sky or
+        to the receiver.
         """
         if self.empty:
             return [], np.zeros((0, 24))
@@ -212,20 +211,21 @@ class NoiseSeries:
         return days, grid
 
 
-#: Spalten der Reihe, in der Reihenfolge der Felder von :class:`NoiseSeries`.
+#: Columns of the series, in the order of the fields of
+#: :class:`NoiseSeries`.
 COLUMNS = ("t", "floor_db", "quiet_db", "loud_db", "impulses", "line_db",
            "line_hz", "bins", "rows", "gain")
 
 
 def load(db_path: str | Path, interval: float = 60.0) -> NoiseSeries:
-    """Die Reihe aus der Ereignisdatenbank lesen.
+    """Read the series from the event database.
 
-    Fehlende Spalten werden mit NULL aufgefuellt statt die Abfrage scheitern
-    zu lassen.  Eine Datenbank aus einer aelteren Fassung soll ihre Reihe
-    behalten - sie ist das eine, was sich nicht wiederholen laesst.  Der erste
-    Entwurf fing den Schemafehler ab und lieferte eine *leere* Reihe: eine
-    Datenbank mit 1341 Abschnitten sah dann aus, als sei nie gemessen worden,
-    und der Tagesbericht liess den Abschnitt kommentarlos weg.
+    Missing columns are filled with NULL instead of letting the query fail.
+    A database from an older version should keep its series - it is the one
+    thing that cannot be repeated.  The first draft caught the schema error
+    and returned an *empty* series: a database with 1341 sections then
+    looked as if nothing had ever been measured, and the daily report left
+    the section out without a comment.
     """
     path = Path(db_path)
     if not path.exists():
@@ -234,7 +234,7 @@ def load(db_path: str | Path, interval: float = 60.0) -> NoiseSeries:
     try:
         have = {row[1] for row in db.execute("PRAGMA table_info(noise)")}
         if not have:
-            rows = []                 # Tabelle gibt es noch nicht
+            rows = []                 # table does not exist yet
         else:
             select = ", ".join(c if c in have else f"NULL AS {c}"
                                for c in COLUMNS)
@@ -253,19 +253,19 @@ def load(db_path: str | Path, interval: float = 60.0) -> NoiseSeries:
 
 def _file_buckets(path: Path, interval: float,
                   min_rows: float) -> set[float] | None:
-    """Welche Abschnitte diese Archivdatei liefern wird - ohne sie zu lesen.
+    """Which sections this archive file will yield - without reading it.
 
-    Gelesen wird nur die Zeitstempelspalte; die Leistungswerte bleiben
-    unangetastet.  Gemessen kostet das 8 ms statt 18 ms fuer eine Stunde -
-    und beantwortet die Frage, ob eine Datei schon erfasst ist, *genau* statt
-    ungefaehr.
+    Only the column of time stamps is read; the power values stay untouched.
+    Measured, that takes 8 ms instead of 18 ms for one hour - and answers
+    the question whether a file is already covered *exactly* instead of
+    approximately.
 
-    Der erste Entwurf schaetzte stattdessen aus Anfang und Ende, wie viele
-    Abschnitte zu erwarten seien, und liess 2 Prozent Fehlbetrag durchgehen.
-    Das ging an echten Aussetzern vorbei: zwei Stunden mit Luecken galten nie
-    als erfasst und wurden bei jedem Tagesbericht neu gerechnet.  Hier gilt
-    dieselbe Regel wie beim Schreiben - ein Abschnitt zaehlt, wenn er genug
-    Zeilen hat -, und damit stimmen Erwartung und Ergebnis ueberein.
+    The first draft instead estimated from start and end how many sections
+    to expect and let a shortfall of 2 percent pass.  That missed the point
+    with real dropouts: two hours with gaps never counted as covered and
+    were calculated anew with every daily report.  Here the same rule
+    applies as for writing - a section counts if it has enough rows -, and
+    thus expectation and result agree.
     """
     import numpy as np
 
@@ -285,7 +285,7 @@ def _file_buckets(path: Path, interval: float,
 
 
 def _known_buckets(db_path: str | Path) -> set[float]:
-    """Zeitraster, das bereits in der Reihe steht."""
+    """Time grid that is already in the series."""
     path = Path(db_path)
     if not path.exists():
         return set()
@@ -302,23 +302,22 @@ def scan_archive(target: str | Path, db_path: str | Path,
                  cfg=None, progress=None, t0: float | None = None,
                  t1: float | None = None,
                  refresh: bool = False) -> tuple[int, float]:
-    """Die Reihe nachtraeglich aus dem Spektrogramm-Archiv gewinnen.
+    """Obtain the series from the spectrogram archive afterwards.
 
-    Wer das Archiv schon hat, muss auf die Reihe nicht warten: dieselbe
-    Rechnung laeuft ueber gespeicherte Zeilen genauso.  Das Zeitraster ist
-    fest, also ergaenzt der Lauf fehlende Abschnitte und ueberschreibt
-    vorhandene mit demselben Wert - er laesst sich beliebig wiederholen.
+    Those who already have the archive need not wait for the series: the
+    same calculation works over stored rows just as well.  The time grid is
+    fixed, so the run adds missing sections and overwrites existing ones
+    with the same value - it can be repeated at will.
 
-    ``t0``/``t1`` grenzen den Zeitraum ein; ``refresh`` rechnet auch das neu,
-    was schon in der Reihe steht.  Sonst wird uebersprungen, was bereits
-    vollstaendig erfasst ist - ohne das kostete jeder Tagesbericht den
-    Durchlauf durch das ganze Archiv, obwohl sich nur die letzte Stunde
-    geaendert hat.
+    ``t0``/``t1`` limit the period; ``refresh`` also recalculates what is
+    already in the series.  Otherwise whatever is already fully covered is
+    skipped - without that, every daily report would cost a pass through the
+    whole archive although only the last hour has changed.
 
-    Ein Vorbehalt bleibt: das Archiv speichert in Schritten von 0.5 dB.  Ueber
-    siebenhundert Zeilen gemittelt verschwindet das im Dither, aber der
-    Rueckweg ist trotzdem der gruendere - im laufenden Betrieb steht die
-    volle Aufloesung zur Verfuegung.
+    One reservation remains: the archive stores in steps of 0.5 dB.
+    Averaged over seven hundred rows that disappears in the dither, but live
+    operation is still the more thorough way - there the full resolution is
+    available.
     """
     from ..archive.reader import ArchiveReader, find_archives
     from ..config import NoiseConfig
@@ -344,11 +343,11 @@ def scan_archive(target: str | Path, db_path: str | Path,
         times, power = reader.spectrogram()
         log = NoiseLog(db_path, reader.freqs, reader.row_rate, cfg,
                        gain=reader.meta.get("gain"))
-        # Zeile fuer Zeile durch dieselbe Aufnahme wie im Betrieb.  Der
-        # Bandmedian liesse sich fuer die ganze Datei in einem Rutsch
-        # rechnen, aber zwei Wege zu derselben Zahl sind zwei Gelegenheiten,
-        # verschiedene Zahlen zu bekommen - und die Reihe soll sich nicht
-        # ansehen lassen, aus welcher Quelle ein Punkt stammt.
+        # Row by row through the same intake as in operation.  The band
+        # median could be calculated for the whole file in one go, but two
+        # ways to the same number are two opportunities to get different
+        # numbers - and the series should not show which source a point
+        # comes from.
         for i in range(len(times)):
             log.feed(float(times[i]), power[i])
         log.close()
@@ -361,7 +360,7 @@ def scan_archive(target: str | Path, db_path: str | Path,
 
 
 
-# ---------------------------------------------------------------- Diagramm
+# ------------------------------------------------------------------- Chart
 
 from ..i18n import tr
 from .theme import DARK, LIGHT, Theme
@@ -373,11 +372,11 @@ INK = DARK.bg
 
 
 def _gaps(series: NoiseSeries, factor: float = 2.5):
-    """Zeitachse mit Luecken - und zwar als Luecken.
+    """Time axis with gaps - as gaps, that is.
 
-    Ohne das zieht matplotlib eine Gerade ueber eine Nacht ohne Empfaenger
-    und suggeriert einen sanften Uebergang, wo in Wahrheit nichts gemessen
-    wurde.  Eingefuegt wird ein NaN, das die Linie unterbricht.
+    Without this, matplotlib draws a straight line across a night without a
+    receiver and suggests a gentle transition where in truth nothing was
+    measured.  A NaN is inserted that interrupts the line.
     """
     t = series.t.astype(float)
     if len(t) < 2:
@@ -394,7 +393,7 @@ def _gaps(series: NoiseSeries, factor: float = 2.5):
 
 
 def _dates(t: np.ndarray):
-    """Unix-Sekunden in matplotlib-Datumszahlen (UTC)."""
+    """Unix seconds to matplotlib date numbers (UTC)."""
     import matplotlib.dates as mdates
     return mdates.date2num([datetime.fromtimestamp(float(x), tz=timezone.utc)
                             for x in t])
@@ -402,12 +401,12 @@ def _dates(t: np.ndarray):
 
 def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
            dark: bool = True, theme: "Theme | None" = None):
-    """Das Diagramm als ``Figure``.
+    """The chart as a ``Figure``.
 
-    Oben der Verlauf, darunter die Impulsrate - beide auf derselben
-    Zeitachse, damit sich ein Sprung im Noise Floor sofort einem Stoergeschehen
-    zuordnen laesst.  Ab zwei Tagen kommt ein Raster Tage x Stunden dazu; erst
-    darin wird ein Tagesgang von einem einmaligen Ereignis unterscheidbar.
+    On top the course, below it the impulse rate - both on the same time
+    axis, so that a jump in the noise floor can be matched to interference
+    at once.  From two days on a grid of days x hours is added; only there
+    can a diurnal variation be told from a one-off event.
     """
     import matplotlib
     matplotlib.use("Agg")
@@ -422,11 +421,11 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
 
     days, grid = series.grid()
     wide = len(days) >= 2
-    # Die Farben kommen aus der gemeinsamen Palette, nicht aus eigenen
-    # Werten: sonst wanderte das Noise-Diagramm im Bericht neben den
-    # anderen aus der Reihe, sobald jemand an einer der beiden dreht.
-    # ``theme`` kommt aus dem Bericht und traegt dessen Akzentfarbe mit;
-    # der eigenstaendige Aufruf (--noise) kennt nur hell oder dunkel.
+    # The colors come from the common palette, not from values of its own:
+    # otherwise the noise chart would fall out of line with the others in
+    # the report as soon as someone adjusts one of the two. ``theme`` comes
+    # from the report and carries its accent color; the standalone call
+    # (--noise) only knows light or dark.
     if theme is None:
         theme = DARK if dark else LIGHT
     dark = theme.dark
@@ -462,7 +461,7 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
         a.yaxis.label.set_color(grey)
         a.title.set_color(grey)
 
-    # -- Verlauf ----------------------------------------------------------
+    # -- Course ------------------------------------------------------------
     t, col = _gaps(series)
     x = _dates(t)
     ax.fill_between(x, col["quiet_db"], col["loud_db"], color=theme.accent,
@@ -484,15 +483,15 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
                     xytext=(3, -10), textcoords="offset points",
                     fontsize=7, color="#4cc9f0")
 
-    # Ueber die Achse gelegt, nicht hinein: die Kurve nutzt den oberen Rand,
-    # und eine Legende dort verdeckt genau die Spitzen, die interessieren.
+    # Placed above the axes, not inside: the curve uses the upper edge, and
+    # a legend there hides exactly the peaks of interest.
     legend = ax.legend(loc="lower left", bbox_to_anchor=(0.0, 1.0, 1.0, 0.1),
                        mode="expand", borderaxespad=0.0, ncols=2,
                        fontsize=7.5, framealpha=0.0)
     for text in legend.get_texts():
         text.set_color(grey)
 
-    # -- Impulse ----------------------------------------------------------
+    # -- Impulses ----------------------------------------------------------
     imp.fill_between(x, 0.0, col["impulses"], color=grey, alpha=0.6,
                      linewidth=0)
     imp.set_ylabel(tr("Impulses\n"
@@ -509,29 +508,28 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
     imp.set_xlabel("UTC")
     ax.tick_params(labelbottom=False)
 
-    # -- Raster Tage x Stunden --------------------------------------------
+    # -- Grid of days x hours ----------------------------------------------
     if wide:
-        # Das untere Ende der Wasserfalltabelle ist schwarz - und eine
-        # schwarze Zelle "sehr ruhig" ist von der grauen Zelle "nicht
-        # gemessen" nicht zu unterscheiden.  Also den dunkelsten Teil der
-        # Tabelle weglassen und die Skala auf die tatsaechliche Spanne
-        # legen: ein Tag mit 1 dB Hub soll dieselbe Farbspreizung bekommen
-        # wie eine Woche mit 8 dB.
+        # The lower end of the waterfall table is black - and a black cell
+        # "very quiet" cannot be told from the gray cell "not measured".  So
+        # leave out the darkest part of the table and fit the scale to the
+        # actual range: a day with a span of 1 dB should get the same spread
+        # of colors as a week with 8 dB.
         cmap = ListedColormap(colormaps.lut(colormap)[48:] / 255.0)
         cmap = cmap.with_extremes(bad="#4a4a52")
         masked = np.ma.masked_invalid(grid)
         finite = grid[np.isfinite(grid)]
         lo, hi = (np.percentile(finite, [2, 98]) if len(finite) > 4
                   else (np.nanmin(grid), np.nanmax(grid)))
-        if hi - lo < 0.5:               # ein sehr ruhiger Zeitraum
+        if hi - lo < 0.5:               # a very quiet period
             lo, hi = lo - 0.25, hi + 0.25
         image = heat.imshow(masked, aspect="auto", cmap=cmap,
                             vmin=lo, vmax=hi, interpolation="nearest",
                             extent=[0, 24, len(days), 0])
         heat.set_xticks(np.arange(0, 25, 3))
         heat.set_xlabel(tr("Hour (UTC)"))
-        # Ueber Monate wird aus jeder Zeile eine Beschriftung, und die
-        # liegen dann uebereinander.  Hoechstens rund 16 stehen lassen.
+        # Over months every row turns into a label, and they then lie on top
+        # of each other.  Keep about 16 at most.
         every = max(1, int(np.ceil(len(days) / 16)))
         heat.set_yticks(np.arange(0, len(days), every) + 0.5)
         heat.set_yticklabels([d.strftime(tr("%d %b")) for d in days[::every]],
@@ -567,7 +565,7 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
 
 def write(path, series: NoiseSeries, title: str = "", colormap: str = "sdr",
           fmt: str | None = None, dark: bool = True):
-    """``path`` darf auch ein offener Puffer sein - dann ``fmt="png"``."""
+    """``path`` may also be an open buffer - then ``fmt="png"``."""
     import matplotlib.pyplot as plt
     fig = figure(series, title, colormap, dark)
     fig.savefig(path, format=fmt, facecolor=fig.get_facecolor())

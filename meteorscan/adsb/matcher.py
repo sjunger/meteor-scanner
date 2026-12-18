@@ -1,14 +1,14 @@
-"""Ereignisse gegen bekannte Flugzeuge halten.
+"""Compare events with known aircraft.
 
-Der heuristische Flugzeugfilter im Detektor geht ueber Dauer und Dopplerhub -
-er trifft meistens, aber eben nur meistens.  Mit ADS-B laesst sich statt
-dessen ausrechnen, welche Frequenzverschiebung ein bekanntes Flugzeug an
-diesem Ort und zu dieser Zeit erzeugen *muss*.  Passt sie zum Ereignis, ist
-die Sache entschieden.
+The heuristic aircraft filter in the detector goes by duration and Doppler
+span - it is right most of the time, but only most of the time.  With ADS-B
+one can instead calculate which frequency shift a known aircraft *must*
+produce at this place and time.  If it matches the event, the matter is
+settled.
 
-Geprueft wird nicht nur die Frequenz zum Zeitpunkt der Spitze, sondern der
-ganze ueberstrichene Bereich: ein Flugzeug wandert waehrend des Ereignisses
-weiter, und dieser Verlauf muss zum beobachteten Dopplerhub passen.
+Not only the frequency at the time of the peak is checked but the whole
+range swept: an aircraft moves on during the event, and this course has to
+match the observed Doppler span.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ class Match:
     aircraft: Aircraft
     predicted_lo: float
     predicted_hi: float
-    #: Abstand zwischen vorhergesagtem und beobachtetem Doppler.
+    #: Distance between predicted and observed Doppler.
     error_hz: float
 
     @property
@@ -46,24 +46,24 @@ class AircraftMatcher:
         self.tolerance = float(tolerance_hz)
         self.max_range = float(max_range_km) * 1000.0
         self.min_elevation = float(min_elevation_deg)
-        #: So weit darf eine Position hoechstens fortgeschrieben werden.  Ein
-        #: Flugzeug legt in einer Minute 15 km zurueck - laenger extrapoliert
-        #: ist die gerechnete Frequenz wertlos und wuerde falsche Zuordnungen
-        #: erzeugen.
+        #: A position may be projected forward by this much at most.  An
+        #: aircraft covers 15 km in a minute - extrapolated any longer, the
+        #: calculated frequency is worthless and would produce wrong
+        #: matches.
         self.max_age = float(max_age)
         self.checked = 0
         self.matched = 0
 
     def doppler(self, plane: Aircraft, when: float) -> float | None:
-        """Vorhergesagte Verschiebung, oder None wenn unerreichbar."""
+        """Predicted shift, or None if out of reach."""
         if abs(when - plane.timestamp) > self.max_age:
             return None
         position = plane.at(when)
         if bistatic_range(self.tx, self.rx, position) > self.max_range:
             return None
-        # Beide Seiten muessen das Flugzeug sehen koennen.  Die Schwelle ist
-        # leicht negativ: die Funksicht reicht durch Refraktion ueber den
-        # geometrischen Horizont hinaus.
+        # Both sides must be able to see the aircraft.  The threshold is
+        # slightly negative: through refraction, radio line of sight extends
+        # beyond the geometric horizon.
         if (elevation_deg(self.tx, position) < self.min_elevation
                 or elevation_deg(self.rx, position) < self.min_elevation):
             return None
@@ -82,7 +82,7 @@ class AircraftMatcher:
             if start is None or end is None:
                 continue
             lo, hi = min(start, end), max(start, end)
-            # Ueberlappt der vorhergesagte Verlauf den beobachteten Hub?
+            # Does the predicted course overlap the observed span?
             gap = max(lo - self.tolerance - event.f_max,
                       event.f_min - self.tolerance - hi)
             if gap > 0.0:

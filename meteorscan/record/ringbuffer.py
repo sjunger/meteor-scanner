@@ -1,8 +1,8 @@
-"""Ringpuffer fuer den Vorlauf.
+"""Ring buffer for the pre-roll.
 
-Der Trigger faellt erst, wenn ein Ping schon vorbei ist.  Ohne Vorlaufpuffer
-schneidet man sich genau den Anfang ab - also die steile Flanke, an der man
-underdense von overdense unterscheidet.
+The trigger fires only when a ping is already over.  Without a pre-roll
+buffer, precisely the beginning gets cut off - that is, the steep edge by
+which underdense is told from overdense.
 """
 from __future__ import annotations
 
@@ -12,14 +12,14 @@ import numpy as np
 
 
 class IqRing:
-    """Ringpuffer fuer dezimierte Basisbandsamples."""
+    """Ring buffer for decimated baseband samples."""
 
     def __init__(self, sample_rate: float, seconds: float) -> None:
         self.sample_rate = float(sample_rate)
         self.capacity = max(1024, int(round(sample_rate * seconds)))
         self._buf = np.zeros(self.capacity, dtype=np.complex64)
-        self._total = 0                 # jemals geschriebene Samples
-        self._t0: float | None = None   # Zeit von Streamsample 0
+        self._total = 0                 # samples ever written
+        self._t0: float | None = None   # time of stream sample 0
         self.resync_after = 0.5
 
     def push(self, samples: np.ndarray, timestamp: float) -> None:
@@ -45,7 +45,7 @@ class IqRing:
         self._total += n
 
     def extract(self, t_start: float, t_end: float) -> tuple[np.ndarray, float]:
-        """Ausschnitt holen; gibt (Samples, tatsaechliche Startzeit) zurueck."""
+        """Fetch a section; returns (samples, actual start time)."""
         if self._t0 is None or self._total == 0:
             return np.zeros(0, dtype=np.complex64), t_start
         first = max(0, self._total - self.capacity)
@@ -60,7 +60,7 @@ class IqRing:
 
 
 class FrameRing:
-    """Ringpuffer fuer Spektrogrammzeilen."""
+    """Ring buffer for spectrogram rows."""
 
     def __init__(self, row_rate: float, seconds: float) -> None:
         self._rows: deque[tuple[float, np.ndarray]] = deque(

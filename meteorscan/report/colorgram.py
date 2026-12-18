@@ -1,8 +1,8 @@
-"""Colorgramm: Stunden waagerecht, Tage senkrecht, Farbe = Anzahl.
+"""Colorgramme: hours horizontally, days vertically, color = count.
 
-Die klassische Darstellung der Radio-Meteor-Beobachtung.  Auf einen Blick
-sieht man das Tagesmaximum (morgens, wenn die Erdvorderseite in Fahrtrichtung
-zeigt) und die Nacht eines Schauermaximums als helle Zeile.
+The classic display of radio meteor observation.  At a glance one sees the
+daily maximum (in the morning, when the front of the earth points in the
+direction of travel) and the night of a shower maximum as a bright row.
 """
 from __future__ import annotations
 
@@ -19,29 +19,29 @@ def write(path, counts: HourlyCounts, title: str = "",
           colormap: str = "sdr", highlight=None, fmt: str | None = None,
           dark: bool = False, row_height: float = 0.28,
           accent: str = "#ff7300"):
-    """``path`` darf auch ein offener Puffer sein - dann ``fmt="png"`` setzen.
+    """``path`` may also be an open buffer - then set ``fmt="png"``.
 
-    ``highlight`` hebt einen einzelnen Tag hervor - in ``accent``, damit die
-    Umrandung dieselbe Farbe traegt wie der uebrige Bericht; sonst waere sie
-    das einzige Orange in einem blauen Dokument.  Der Tagesbericht zeigt so,
-    wo der berichtete Tag im Monat steht.  ``dark`` stellt das Diagramm auf
-    dunklen Grund um - fuer die Einbettung in den HTML-Bericht.
+    ``highlight`` emphasizes a single day - in ``accent``, so that the
+    outline has the same color as the rest of the report; otherwise it would
+    be the only orange in a blue document.  This is how the daily report
+    shows where the reported day stands in the month.  ``dark`` switches the
+    chart to a dark background - for embedding in the HTML report.
     """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.colors import ListedColormap
 
-    # Nicht beobachtete Tage grau, nicht schwarz - sonst sieht eine Nacht
-    # ohne Empfaenger aus wie eine Nacht ohne Meteore.
+    # Days without observation gray, not black - otherwise a night without a
+    # receiver looks like a night without meteors.
     matrix = np.ma.masked_array(
         counts.matrix.astype(float),
         mask=~counts.observed)
     cmap = ListedColormap(colormaps.lut(colormap) / 255.0)
-    # Nicht beobachtete Tage muessen als *Abwesenheit* lesbar bleiben.  Auf
-    # dunklem Grund tut das ein Dunkelgrau; auf hellem wuerde derselbe Wert
-    # als schwerer Block dastehen und wie "sehr viel" aussehen statt wie
-    # "nichts gemessen".  Die Farbe dreht darum mit dem Schema.
+    # Days without observation must stay readable as *absence*.  On a dark
+    # background dark gray does that; on a light one the same value would
+    # stand there as a heavy block and look like "a lot" instead of "nothing
+    # measured".  The color therefore turns with the scheme.
     leer = "#4a4a52" if dark else "#dfe3e9"
     cmap = cmap.with_extremes(bad=leer)
     height = max(3.0, row_height * len(counts.days) + 1.8)
@@ -70,7 +70,7 @@ def write(path, counts: HourlyCounts, title: str = "",
     ax.set_ylabel(tr("Day"))
     ax.grid(which="both", color="#ffffff30", linewidth=0.4)
 
-    # Zahlen eintragen, solange das Gitter uebersichtlich bleibt
+    # Write in the numbers as long as the grid stays clear
     if matrix.size <= 24 * 40:
         for y in range(matrix.shape[0]):
             for x in range(24):
@@ -93,8 +93,8 @@ def write(path, counts: HourlyCounts, title: str = "",
     bar.ax.tick_params(colors=ink)
     bar.outline.set_edgecolor("#2a2e36" if dark else "#d4d9e1")
     if not counts.observed.all():
-        # Abstand in Punkt, nicht als Anteil der Achsenhoehe: bei wenigen
-        # Tagen laege der Hinweis sonst auf den Stundenzahlen.
+        # Distance in points, not as a share of the axes height: with few
+        # days the note would otherwise lie on the hour labels.
         ax.annotate(tr("gray = not observed"), xy=(1.0, 0.0),
                     xycoords="axes fraction", xytext=(0, -22),
                     textcoords="offset points", ha="right", va="top",

@@ -1,4 +1,4 @@
-"""Ereignisse auf die Platte schreiben: PNG, WAV, IQ, JSON, SQLite."""
+"""Write events to disk: PNG, WAV, IQ, JSON, SQLite."""
 from __future__ import annotations
 
 import json
@@ -59,20 +59,20 @@ CREATE TABLE IF NOT EXISTS rejected (
 CREATE INDEX IF NOT EXISTS rejected_utc ON rejected(utc);
 """
 
-#: Hoechstens so viele verworfene Ereignisse warten auf den Schreib-Thread.
-#: Ein klemmender Stoertraeger kann Hunderte in der Minute liefern; dann
-#: gehen die aeltesten verloren statt des Speichers.
+#: At most this many rejected events wait for the writer thread.  A stuck
+#: interfering carrier can deliver hundreds per minute; then the oldest are
+#: lost instead of the memory.
 REJECTED_BACKLOG = 5000
 
-#: Spalten, die es in frueheren Fassungen noch nicht gab.  Eine vorhandene
-#: Datenbank soll weiterlaufen: die Ereignisse einer Nacht lassen sich nicht
-#: nachtraeglich noch einmal aufnehmen.
+#: Columns that did not exist in earlier versions.  An existing database
+#: should keep working: the events of a night cannot be recorded a second
+#: time afterwards.
 #:
-#: ``beacon`` haelt fest, *worauf* gehoert wurde.  Ohne die Spalte sind zwei
-#: Baken in einer Datei nicht auseinanderzuhalten - ``peak_freq`` ist eine
-#: Ablage von der jeweiligen Mittenfrequenz, und -324 Hz heisst dann in der
-#: einen Zeile 143,0497 MHz und in der naechsten 49,9697 MHz.  Alte Zeilen
-#: bekommen den leeren Text: unbekannt ist ehrlicher als geraten.
+#: ``beacon`` records *what* was being listened to.  Without the column, two
+#: beacons in one file cannot be told apart - ``peak_freq`` is an offset
+#: from the respective center frequency, and -324 Hz then means 143.0497 MHz
+#: in one row and 49.9697 MHz in the next.  Old rows get the empty text:
+#: unknown is more honest than guessed.
 MIGRATIONS = {"beacon": "TEXT NOT NULL DEFAULT ''"}
 
 
@@ -85,7 +85,7 @@ class Recorder:
         self.sample_rate = float(sample_rate)
         self.row_rate = float(row_rate)
         self.meta = meta or {}
-        #: Name der Bake, wie er zu jedem Ereignis in die Datenbank kommt.
+        #: Name of the beacon as it goes into the database with every event.
         self.beacon = str(self.meta.get("beacon", "") or "")
         self.root = Path(cfg.directory)
         self.written = 0
@@ -97,15 +97,15 @@ class Recorder:
         self.iq = IqRing(sample_rate, max(cfg.iq_ring, span))
         self.frames = FrameRing(row_rate, max(cfg.iq_ring, span))
         self._pending: list[tuple[float, Event]] = []
-        # Verworfenes in einem eigenen Puffer, nicht in der Warteschlange
-        # der Dateien: eine Flut von Stoertraegern darf keinem Meteor den
-        # Platz nehmen.  deque.append ist threadsicher.
+        # Rejected events in a buffer of their own, not in the queue of the
+        # files: a flood of interfering carriers must not take the place of
+        # any meteor.  deque.append is thread-safe.
         self._rejected: deque = deque(maxlen=REJECTED_BACKLOG)
         self.rejected_logged = 0
         self._db: sqlite3.Connection | None = None
-        # Dateien werden in einem eigenen Thread geschrieben.  Ein PNG kostet
-        # ueber hundert Millisekunden - im DSP-Thread erledigt reisst das
-        # Loecher in den Datenstrom.
+        # Files are written in a thread of their own.  A PNG costs more than
+        # a hundred milliseconds - done in the DSP thread, that tears holes
+        # into the data stream.
         self._jobs: queue.Queue = queue.Queue(maxsize=32)
         self._writer: threading.Thread | None = None
         self._stop = threading.Event()
@@ -113,19 +113,18 @@ class Recorder:
     def start(self) -> None:
         if self._writer is not None:
             return
-        # Die Datenbank gleich beim Start oeffnen, nicht erst beim ersten
-        # Ereignis.  Sonst haengt eine Schemaaenderung daran, dass ein
-        # Meteor kommt - in einer ruhigen Nacht Stunden spaeter, und wer
-        # nachsieht, findet die alte Fassung vor und glaubt, es habe nicht
-        # gewirkt.  Gemessen: nach einem Neustart vergingen sechs Minuten
-        # ohne ein einziges Ereignis.
+        # Open the database right at the start, not only with the first
+        # event.  Otherwise a schema change depends on a meteor coming along
+        # - hours later on a quiet night, and whoever checks finds the old
+        # version and believes it had no effect.  Measured: after a restart,
+        # six minutes passed without a single event.
         self._ensure_db()
         self._stop.clear()
         self._writer = threading.Thread(target=self._writer_loop,
                                         name="recorder", daemon=True)
         self._writer.start()
 
-    # -- Datenzufuhr ------------------------------------------------------
+    # -- Data input --------------------------------------------------------
     def push_iq(self, samples: np.ndarray, timestamp: float) -> None:
         self.iq.push(samples, timestamp)
 
@@ -133,7 +132,7 @@ class Recorder:
         self.frames.push(frame.timestamp, frame.power_db)
 
     def submit(self, event: Event) -> bool:
-        """Ereignis vormerken.  Geschrieben wird erst nach dem Nachlauf."""
+        """Queue an event.  It is written only after the post-roll."""
         if not self.cfg.enabled:
             return False
         if event.peak_snr_db < self.cfg.min_snr or event.kind in self.cfg.skip_kinds:
@@ -146,11 +145,11 @@ class Recorder:
         return True
 
     def tick(self, now: float, force: bool = False) -> list[Path]:
-        """Faellige Ereignisse schreiben.
+        """Write events that are due.
 
-        ``force`` schreibt auch solche, deren Nachlauf noch laeuft - beim
-        Beenden kommt kein Nachlauf mehr, und ein verkuerzter Ausschnitt ist
-        besser als gar keiner.
+        ``force`` also writes those whose post-roll is still running - on
+        exit no post-roll is coming any more, and a shortened clip is better
+        than none at all.
         """
         ready = [(due, ev) for due, ev in self._pending if force or due <= now]
         if not ready:
@@ -162,7 +161,7 @@ class Recorder:
         newest = self.frames.newest
         out = self.tick(newest, force=True) if newest is not None else []
         if self._writer is not None:
-            self._jobs.join()           # angefangene Dateien fertig schreiben
+            self._jobs.join()           # finish writing files in progress
             self._stop.set()
             self._writer.join(timeout=10.0)
             self._writer = None
@@ -172,7 +171,7 @@ class Recorder:
             self._db = None
         return out
 
-    # -- Schreib-Thread ---------------------------------------------------
+    # -- Writer thread -----------------------------------------------------
     def _writer_loop(self) -> None:
         while not self._stop.is_set() or not self._jobs.empty():
             self._flush_rejected()
@@ -188,12 +187,12 @@ class Recorder:
             finally:
                 self._jobs.task_done()
 
-    # -- Schreiben --------------------------------------------------------
+    # -- Writing -----------------------------------------------------------
     def _write(self, event: Event) -> Path | None:
-        """Daten aus den Ringpuffern holen und den Schreibauftrag abgeben.
+        """Fetch data from the ring buffers and hand over the write job.
 
-        Das Kopieren passiert hier - der Ringpuffer wird ja weiter gefuellt -,
-        die Dateien schreibt der Writer-Thread.
+        The copying happens here - the ring buffer keeps being filled, after
+        all -, the files are written by the writer thread.
         """
         stamp = datetime.fromtimestamp(event.t_start, tz=timezone.utc)
         folder = (self.root / stamp.strftime("%Y-%m-%d") /
@@ -232,32 +231,33 @@ class Recorder:
                 np.savez_compressed(folder / "iq.npz", iq=samples,
                                     sample_rate=self.sample_rate, t0=iq_t0)
 
-        (folder / "meta.json").write_text(json.dumps(payload, indent=2))
+        (folder / "meta.json").write_text(
+            json.dumps(payload, indent=2), encoding="utf-8")
         np.savez_compressed(folder / "trace.npz",
                             trace=np.array(event.trace, dtype=np.float64))
         self._record_db(event, stamp, folder)
 
     def _write_png(self, path: Path, times: np.ndarray, power: np.ndarray,
                    event: Event) -> None:
-        """Wasserfallausschnitt plus die beiden Schnitte durch das Ereignis.
+        """Waterfall section plus the two cuts through the event.
 
-        Der Ausschnitt allein taugt bei schwachen Ereignissen nicht: 13 dB
-        ueber dem Rauschen sind nur wenige dB ueber dem staerksten
-        Rauschausreisser derselben Zeile, und keine Farbskala macht daraus
-        einen sichtbaren Fleck.  Darum stehen daneben die beiden Schnitte, in
-        denen sich das Ereignis gegen die Schwellen ablesen laesst - wo nichts
-        ist, sieht man dann auch, dass nichts ist.
+        The section alone is no good for weak events: 13 dB above the noise
+        is only a few dB above the strongest noise outlier of the same row,
+        and no color scale turns that into a visible spot.  That is why the
+        two cuts are next to it, in which the event can be read against the
+        thresholds - where there is nothing, one then also sees that there
+        is nothing.
         """
         import matplotlib
-        matplotlib.use("Agg")            # rein dateibasiert, kein Display noetig
+        matplotlib.use("Agg")            # purely file-based, no display needed
         import matplotlib.pyplot as plt
         from matplotlib.colors import ListedColormap
 
         from ..ui import colormaps
 
         cmap = ListedColormap(colormaps.lut("viridis") / 255.0)
-        # Noise Floor je Bin aus dem Ausschnitt selbst - so verschwindet die
-        # Schraeglage des Bandes und uebrig bleibt der reine Stoerabstand.
+        # Noise floor per bin from the section itself - this removes the
+        # tilt of the band and leaves the pure signal-to-noise ratio.
         q = 0.25
         floor = (np.quantile(power, q, axis=0)
                  - 10.0 * np.log10(-np.log(1.0 - q)))
@@ -274,15 +274,15 @@ class Recorder:
                                 height_ratios=(3, 1.2), hspace=0.28,
                                 wspace=0.22)
         ax = fig.add_subplot(grid[0, 0])
-        # Skala an das Ereignis anpassen statt an einen festen Hub: sonst
-        # liegt ein schwaches Ereignis im unteren Drittel der Farbtabelle.
+        # Fit the scale to the event instead of a fixed range: otherwise a
+        # weak event lies in the lower third of the color table.
         top = max(10.0, float(event.peak_snr_db))
         ax.imshow(snr, aspect="auto", extent=extent, origin="upper",
                   cmap=cmap, vmin=-2.0, vmax=top, interpolation="nearest")
         ax.set_xlim(float(self.freqs[0]), float(self.freqs[-1]))
         ax.axhline(0.0, color="w", lw=0.8, ls="--", alpha=0.5)
         ax.axhline(event.duration, color="w", lw=0.8, ls="--", alpha=0.5)
-        # Das Ereignis selbst markieren, nicht nur seine Zeitgrenzen
+        # Mark the event itself, not only its time limits
         ax.plot([event.peak_freq], [event.peak_time - event.t_start],
                 marker="o", ms=13, mfc="none", mec="#ff3b30", mew=1.4)
         ax.set_ylabel(tr("Time relative to the start of the event [s]"))
@@ -290,7 +290,7 @@ class Recorder:
         ax.set_xlabel(tr("Offset from {x:.4f} MHz [Hz]", x=centre/1e6) if centre
                       else tr("Offset [Hz]"))
 
-        # Schnitt in der Zeit: der Spitzenbin ueber den ganzen Ausschnitt
+        # Cut in time: the peak bin over the whole section
         at = fig.add_subplot(grid[0, 1])
         at.plot(snr[:, peak_bin], rel, color="#1f77b4", lw=0.9)
         at.axhline(0.0, color="k", lw=0.8, ls="--", alpha=0.4)
@@ -300,7 +300,7 @@ class Recorder:
         at.set_title(f"Bin {event.peak_freq:+.1f} Hz", fontsize=8)
         at.grid(alpha=0.25)
 
-        # Schnitt in der Frequenz: das ganze Band im Augenblick der Spitze
+        # Cut in frequency: the whole band at the moment of the peak
         af = fig.add_subplot(grid[1, :])
         af.plot(self.freqs, snr[peak_row], color="#7f7f7f", lw=0.7,
                 label=tr("Spectrum at the moment of the peak"))
@@ -325,7 +325,7 @@ class Recorder:
         plt.close(fig)
 
     def _write_wav(self, path: Path, samples: np.ndarray) -> None:
-        """Basisband auf einen hoerbaren Ton legen (wie ein SSB-Empfaenger)."""
+        """Shift the baseband to an audible tone (like an SSB receiver)."""
         from scipy.signal import firwin, lfilter
 
         cut = min(1500.0, self.sample_rate / 2.0 * 0.8)
@@ -343,12 +343,12 @@ class Recorder:
             fh.writeframes((pcm * 32767).astype("<i2").tobytes())
 
     def _check_beacon(self) -> None:
-        """Melden, wenn in dieser Datei schon eine andere Bake steht.
+        """Report if this file already contains a different beacon.
 
-        Anders als beim Archiv ist das kein Datenverlust - die Spalte haelt
-        beide auseinander, und die Datei bleibt brauchbar.  Aber der
-        Tagesbericht wuerde beide Baken in einer Zaehlung zusammenwerfen,
-        und das soll niemand erst im Diagramm bemerken.
+        Unlike with the archive this is no data loss - the column keeps the
+        two apart, and the file stays usable.  But the daily report would
+        lump both beacons together in one count, and nobody should notice
+        that only in the chart.
         """
         if self._db is None:
             return
@@ -364,7 +364,7 @@ class Recorder:
                   "[record] directory per instance."), flush=True)
 
     def _ensure_db(self) -> None:
-        """Datenbank oeffnen, Schema anlegen, fehlende Spalten nachziehen."""
+        """Open the database, create the schema, add missing columns."""
         if self._db is not None:
             return
         self.root.mkdir(parents=True, exist_ok=True)
@@ -381,11 +381,11 @@ class Recorder:
         self._check_beacon()
 
     def _flush_rejected(self) -> None:
-        """Verworfenes gesammelt eintragen - eine Transaktion je Durchlauf.
+        """Enter rejected events in bulk - one transaction per pass.
 
-        Laeuft im Schreib-Thread wie ``_record_db``: dieselbe Verbindung
-        wird so nie von zwei Threads zugleich benutzt.  Ein Fehler hier
-        darf die Aufzeichnung der Meteore nicht anhalten.
+        Runs in the writer thread like ``_record_db``: that way the same
+        connection is never used by two threads at once.  An error here must
+        not stop the recording of meteors.
         """
         if not self._rejected:
             return

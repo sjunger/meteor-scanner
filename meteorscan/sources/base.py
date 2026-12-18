@@ -1,4 +1,4 @@
-"""Gemeinsame Schnittstelle aller IQ-Quellen."""
+"""Common interface of all IQ sources."""
 from __future__ import annotations
 
 import threading
@@ -13,10 +13,10 @@ class Sink(Protocol):
 
 
 class Source(ABC):
-    """Liefert komplexe Basisbandsamples in Bloecken an einen Sink.
+    """Delivers complex baseband samples in blocks to a sink.
 
-    Der Sink wird aus dem Quellen-Thread heraus aufgerufen und darf niemals
-    blockieren - sonst gehen Samples verloren.
+    The sink is called from within the source thread and must never block -
+    otherwise samples are lost.
     """
 
     name: str = "source"
@@ -26,7 +26,7 @@ class Source(ABC):
         self._sink: Sink | None = None
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
-        #: Beim letzten Stoppen nicht sauber beendet.
+        #: Did not end cleanly at the last stop.
         self.stuck = False
 
     def start(self, sink: Sink) -> None:
@@ -43,9 +43,9 @@ class Source(ABC):
         thread, self._thread = self._thread, None
         if thread is not None:
             thread.join(timeout=3.0)
-            # Auch wenn der Thread haengt, wird die Quelle freigegeben - sonst
-            # laesst sie sich nach einem Aussetzer nie wieder starten.  Der
-            # Thread ist ein Daemon und stirbt spaetestens mit dem Prozess.
+            # Even if the thread hangs, the source is released - otherwise
+            # it could never be started again after a dropout.  The thread
+            # is a daemon and dies with the process at the latest.
             self.stuck = thread.is_alive()
 
     @property
@@ -59,13 +59,13 @@ class Source(ABC):
     def _guarded_run(self) -> None:
         try:
             self._run()
-        except Exception:  # pragma: no cover - im GUI-Betrieb sichtbar machen
+        except Exception:  # pragma: no cover - make it visible in GUI operation
             import traceback
             traceback.print_exc()
 
     @abstractmethod
     def _run(self) -> None:
-        """Samples erzeugen/lesen und per :meth:`emit` weitergeben."""
+        """Generate/read samples and pass them on via :meth:`emit`."""
 
     def describe(self) -> str:
         return f"{self.name} @ {self.sample_rate/1e3:.1f} kS/s"

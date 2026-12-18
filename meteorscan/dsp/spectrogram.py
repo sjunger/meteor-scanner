@@ -1,4 +1,4 @@
-"""Gleitendes Spektrogramm mit Ueberlappung."""
+"""Sliding spectrogram with overlap."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,12 +8,12 @@ import numpy as np
 
 @dataclass
 class SpectrumFrame:
-    """Eine Wasserfallzeile."""
-    #: Leistung in dB, bereits auf das Anzeigeband beschnitten.
+    """One waterfall row."""
+    #: Power in dB, already cropped to the display band.
     power_db: np.ndarray
-    #: Unix-Zeit (UTC) der Fenstermitte.
+    #: Unix time (UTC) of the middle of the window.
     timestamp: float
-    #: Frequenzachse in Hz relativ zum Nutzsignal.
+    #: Frequency axis in Hz relative to the wanted signal.
     freqs: np.ndarray
 
 
@@ -26,7 +26,7 @@ class Spectrograph:
         self.nfft = int(nfft)
         self.hop = int(hop)
         self.window = np.hanning(self.nfft).astype(np.float32)
-        # Normierung, damit der Pegel unabhaengig von nfft/Fenster bleibt
+        # Normalization, so that the level stays independent of nfft/window
         self._scale = 1.0 / (np.sum(self.window) + 1e-20)
 
         full = np.fft.fftshift(np.fft.fftfreq(self.nfft, 1.0 / self.sample_rate))
@@ -39,10 +39,10 @@ class Spectrograph:
         self.freqs = full[self._sel]
 
         self._buf = np.zeros(0, dtype=np.complex64)
-        #: Zeitstempel des ersten Samples in ``_buf``.
+        #: Time stamp of the first sample in ``_buf``.
         self._buf_start: float | None = None
-        #: Zeitabweichung, ab der die interne Sampleuhr auf die Systemzeit
-        #: nachgezogen wird (nach verworfenen Bloecken).
+        #: Time deviation from which on the internal sample clock is set to
+        #: the system time (after dropped blocks).
         self.resync_after = 0.5
 
     @property
@@ -50,15 +50,15 @@ class Spectrograph:
         return self.sample_rate / self.nfft
 
     def feed(self, samples: np.ndarray, timestamp: float) -> list[SpectrumFrame]:
-        """Samples einspeisen, fertige Zeilen zurueckgeben.
+        """Feed in samples, return finished rows.
 
-        ``timestamp`` ist die Unix-Zeit des ersten uebergebenen Samples.
+        ``timestamp`` is the Unix time of the first sample passed.
         """
         expected = (None if self._buf_start is None
                     else self._buf_start + len(self._buf) / self.sample_rate)
         if expected is None or abs(timestamp - expected) > self.resync_after:
-            # Erststart oder Luecke (verworfene Bloecke): Uhr nachfuehren,
-            # sonst laeuft die Zeitachse gegenueber UTC weg.
+            # First start or gap (dropped blocks): set the clock, otherwise
+            # the time axis drifts away from UTC.
             self._buf_start = timestamp - len(self._buf) / self.sample_rate
         self._buf = np.concatenate((self._buf, samples))
 

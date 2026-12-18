@@ -1,22 +1,22 @@
-"""Akustischer Hinweis auf ein Ereignis - erzeugt statt mitgeliefert.
+"""Audible hint for an event - generated instead of shipped.
 
-Wie beim Programmicon liegt hier keine Datei im Baum: der Ping entsteht
-beim Start aus ein paar Zeilen Rechnung.  Das spart nicht nur Gewicht, es
-macht ihn auch aenderbar - wer ihn hoeher, laenger oder leiser will, dreht
-an einer Zahl statt eine WAV-Datei zu suchen.
+As with the program icon there is no file in the tree: the ping is created
+at the start from a few lines of calculation.  That not only saves weight,
+it also makes it changeable - whoever wants it higher, longer or quieter
+turns a number instead of looking for a WAV file.
 
-Der Klang ist ein Glockenanschlag, kein Piepton: Grundton plus Oktave,
-harter Einsatz, exponentieller Abfall.  Ein reiner Sinus mit hartem Anfang
-knackt, und ein Dauerton waere bei einer durchwachten Nacht mit
-hundertvierzig Meteoren unertraeglich.
+The sound is a bell stroke, not a beep: fundamental plus octave, hard onset,
+exponential decay.  A pure sine with a hard start clicks, and a continuous
+tone would be unbearable during a wakeful night with a hundred and forty
+meteors.
 
-Gespielt wird ueber ``QSoundEffect``.  Das braucht eine Datei, keinen
-Puffer - der Ping wird darum einmal in das Temporaerverzeichnis
-geschrieben und von dort geladen.  Er ist 28 kB gross.
+It is played via ``QSoundEffect``.  That needs a file, not a buffer - the
+ping is therefore written once to the temporary directory and loaded from
+there.  It is 28 kB in size.
 
-Dieses Modul gehoert zur Oberflaeche.  Im kopflosen Lauf entsteht gar kein
-Fenster, also auch kein Alarm; das ist keine Abfrage, sondern folgt daraus,
-dass nur :class:`~meteorscan.ui.mainwindow.MainWindow` ihn anlegt.
+This module belongs to the interface.  In the headless run no window is
+created, hence no alarm either; that is not a check but follows from the
+fact that only :class:`~meteorscan.ui.mainwindow.MainWindow` creates it.
 """
 from __future__ import annotations
 
@@ -25,44 +25,43 @@ from pathlib import Path
 
 import numpy as np
 
-#: Abtastrate des erzeugten Klangs.
+#: Sample rate of the generated sound.
 RATE = 44_100
 
-#: Grundton in Hz.  Hoch genug, um sich gegen Zimmerlautstaerke
-#: durchzusetzen, tief genug, um nicht zu stechen.
+#: Fundamental in Hz.  High enough to assert itself against room volume, low
+#: enough not to be piercing.
 TONE = 988.0
 
-#: Pegel der Oktave darueber, relativ zum Grundton.  Sie gibt dem Ton den
-#: glockenartigen Anschlag; allein waere der Grundton ein Signalton.
+#: Level of the octave above, relative to the fundamental.  It gives the
+#: tone its bell-like stroke; alone, the fundamental would be a beep.
 OVERTONE_DB = -14.0
 
-#: Einschwingzeit.  Ohne sie beginnt die Schwingung mit einem Sprung, und
-#: ein Sprung ist ein Knacken.
+#: Attack time.  Without it the oscillation starts with a jump, and a jump
+#: is a click.
 ATTACK = 0.004
 
-#: Ausblendzeit.  Am Ende steht die Schwingung gemessen noch 35 dB unter
-#: der Spitze - hoerbar wenig, aber ein Abbruch bleibt ein Abbruch.  Die
-#: Rampe kostet nichts und macht das Ende so sauber wie den Anfang.
+#: Fade-out time.  Measured, the oscillation is still 35 dB below the peak
+#: at the end - hardly audible, but a cutoff remains a cutoff.  The ramp
+#: costs nothing and makes the end as clean as the beginning.
 RELEASE = 0.012
 
-#: Abklingzeitkonstante und Gesamtlaenge.  Nach ``LENGTH`` ist der Ton auf
-#: rund -33 dB abgefallen; laenger zu rechnen brauchte nur Platz.
+#: Decay time constant and total length.  After ``LENGTH`` the tone has
+#: dropped to about -33 dB; calculating any longer would only need space.
 DECAY = 0.080
 LENGTH = 0.320
 
-#: Spitzenaussteuerung.  Ein Hinweiston soll auffallen, nicht erschrecken -
-#: und die Reserve verhindert Uebersteuerung, wenn das System noch etwas
-#: darauflegt.
+#: Peak level.  An alert sound should be noticed, not startle - and the
+#: headroom prevents clipping if the system adds something on top.
 PEAK = 0.5
 
 
 def samples() -> np.ndarray:
-    """Der Ping als ``float64`` zwischen -1 und 1."""
+    """The ping as ``float64`` between -1 and 1."""
     t = np.arange(int(LENGTH * RATE)) / RATE
     ton = (np.sin(2 * np.pi * TONE * t)
            + 10.0 ** (OVERTONE_DB / 20.0) * np.sin(4 * np.pi * TONE * t))
-    # Einschwingen als Viertelwelle des Kosinus: stetig in Wert *und*
-    # Steigung, damit weder am Anfang noch am Uebergang etwas knackt.
+    # Attack as a quarter wave of the cosine: continuous in value *and*
+    # slope, so that nothing clicks at the start or at the transition.
     huelle = np.exp(-t / DECAY)
     ein = t < ATTACK
     huelle[ein] *= 0.5 * (1.0 - np.cos(np.pi * t[ein] / ATTACK))
@@ -74,7 +73,7 @@ def samples() -> np.ndarray:
 
 
 def write_wav(path: str | Path) -> Path:
-    """Den Ping als 16-Bit-Mono-WAV schreiben."""
+    """Write the ping as a 16-bit mono WAV."""
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     data = np.clip(samples() * 32767.0, -32768, 32767).astype("<i2")
@@ -87,20 +86,20 @@ def write_wav(path: str | Path) -> Path:
 
 
 def cache_file() -> Path:
-    """Ablageort des erzeugten Pings."""
+    """Where the generated ping is stored."""
     import tempfile
 
     return Path(tempfile.gettempdir()) / "meteorscan-ping.wav"
 
 
 class Alarm:
-    """Der Hinweiston, an- und abschaltbar.
+    """The alert sound, can be switched on and off.
 
-    Angelegt wird er immer, gespielt nur bei ``enabled``.  Schlaegt das
-    Anlegen fehl - kein Audiogeraet, kein Multimedia-Backend -, bleibt das
-    Objekt stumm und meldet es ueber :attr:`error`, statt den Scanner
-    mitzureissen.  Ein fehlender Lautsprecher ist kein Grund, keine
-    Meteore mehr zu zaehlen.
+    It is always created but played only if ``enabled``.  If creating it
+    fails - no audio device, no multimedia backend -, the object stays
+    silent and reports it via :attr:`error` instead of taking the scanner
+    down with it.  A missing loudspeaker is no reason to stop counting
+    meteors.
     """
 
     def __init__(self, enabled: bool = False) -> None:
@@ -124,33 +123,32 @@ class Alarm:
         return self._effect is not None
 
     def play(self) -> bool:
-        """Einmal anschlagen.  Gibt zurueck, ob wirklich gespielt wurde."""
+        """Strike once.  Returns whether it was really played."""
         if not self.enabled or self._effect is None:
             return False
-        # Ein noch laufender Anschlag wird abgeschnitten und neu begonnen -
-        # bei einem Meteorstrom sollen die Toene nicht uebereinanderlaufen
-        # und zu einem Dauerton verschmelzen.
+        # A stroke still sounding is cut off and started again - during a
+        # meteor shower the tones should not run into each other and merge
+        # into a continuous tone.
         self._effect.stop()
         self._effect.play()
         self.played += 1
         return True
 
 
-#: Kantenlaenge, in der die Glocke gezeichnet wird.  Qt skaliert das
-#: Ergebnis auf die Knopfgroesse; vierfach zu zeichnen kostet nichts und
-#: spart das Ausfransen auf Bildschirmen mit doppelter Punktdichte.
+#: Edge length in which the bell is drawn.  Qt scales the result to the
+#: button size; drawing it four times as large costs nothing and avoids
+#: frayed edges on displays with double pixel density.
 BELL = 64
 
 
 def bell_icon(on: bool, colour: str = "#ff7300", off: str = "#8b9096"):
-    """Die Glocke als ``QIcon`` - an oder aus.
+    """The bell as a ``QIcon`` - on or off.
 
-    Gezeichnet statt mitgeliefert, wie das Programmicon.  Der ausgeschaltete
-    Zustand ist nicht bloss blasser, sondern durchgestrichen: eine graue
-    Glocke neben einer orangen liest sich als "gerade nicht dran", eine
-    durchgestrichene als "aus".  Der Unterschied zaehlt, weil der Knopf
-    still ist, solange nichts passiert - man sieht ihm sonst nicht an, ob
-    er wirkt oder nur wartet.
+    Drawn instead of shipped, like the program icon.  The off state is not
+    just paler but crossed out: a gray bell next to an orange one reads as
+    "not its turn right now", a crossed-out one as "off".  The difference
+    matters because the button is silent as long as nothing happens -
+    otherwise one cannot tell whether it works or is only waiting.
     """
     from PyQt6 import QtCore, QtGui
 
@@ -160,9 +158,9 @@ def bell_icon(on: bool, colour: str = "#ff7300", off: str = "#8b9096"):
     mal.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
     ton = QtGui.QColor(colour if on else off)
 
-    # Der Koerper: eine Haube auf einem waagerechten Rand.  Als Pfad
-    # gezeichnet und nicht aus Kreisen zusammengesetzt - ein Kreissegment
-    # laesst an der Naht eine sichtbare Kante zurueck.
+    # The body: a dome on a horizontal rim.  Drawn as a path and not
+    # composed of circles - a circle segment leaves a visible edge at the
+    # seam.
     weg = QtGui.QPainterPath()
     weg.moveTo(14, 40)
     weg.cubicTo(14, 20, 20, 15, 32, 13)
@@ -172,14 +170,14 @@ def bell_icon(on: bool, colour: str = "#ff7300", off: str = "#8b9096"):
     stift.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
     mal.setPen(stift)
     mal.drawPath(weg)
-    mal.drawLine(10, 42, 54, 42)          # Rand
-    mal.drawLine(32, 9, 32, 13)           # Griff
-    # Der Kloeppel: ein kleiner Bogen unter dem Rand.
+    mal.drawLine(10, 42, 54, 42)          # rim
+    mal.drawLine(32, 9, 32, 13)           # handle
+    # The clapper: a small arc below the rim.
     mal.drawArc(QtCore.QRectF(26, 44, 12, 12), 180 * 16, 180 * 16)
 
     if not on:
-        # Der Strich bekommt einen durchsichtigen Saum, damit er sich vom
-        # Koerper absetzt, ueber den er laeuft.
+        # The stroke gets a transparent border so that it stands out from
+        # the body it crosses.
         mal.setCompositionMode(
             QtGui.QPainter.CompositionMode.CompositionMode_Clear)
         mal.setPen(QtGui.QPen(QtCore.Qt.GlobalColor.transparent, 9.0))

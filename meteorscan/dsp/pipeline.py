@@ -1,9 +1,9 @@
-"""Verkettung Quelle -> DDC -> Spektrogramm, entkoppelt ueber Queues.
+"""Chain source -> DDC -> spectrogram, decoupled by queues.
 
-Die Quelle darf nie auf die Verarbeitung warten und die Verarbeitung nie auf
-die GUI.  Deshalb sitzt zwischen jeder Stufe eine begrenzte Queue; laeuft sie
-voll, werden die aeltesten Daten verworfen und gezaehlt, statt Samples am
-Empfaenger zu stauen.
+The source must never wait for the processing and the processing never for
+the GUI.  That is why there is a bounded queue between all stages; when it
+runs full, the oldest data is dropped and counted, instead of piling up
+samples at the receiver.
 """
 from __future__ import annotations
 
@@ -33,28 +33,27 @@ class Stats:
     blocks_dropped: int = 0
     frames_out: int = 0
     frames_dropped: int = 0
-    #: Anteil der Rechenzeit an der Echtzeit (>1 heisst: zu langsam).
+    #: Computing time as a share of real time (>1 means: too slow).
     load: float = 0.0
-    #: Median des Spektrums in dB, Schaetzung des Noise Floor.
+    #: Median of the spectrum in dB, estimate of the noise floor.
     noise_db: float = -100.0
-    #: Zuletzt in die Langzeitreihe geschriebener Noise Floor, in dB.  Anders
-    #: als ``noise_db`` ist das ein abgeschlossener Minutenwert, kein
-    #: gleitender Mittelwert - er steht auch dann noch, wenn gerade eine
-    #: Stoerung laeuft.
+    #: Noise floor last written to the long-term series, in dB.  Unlike
+    #: ``noise_db`` this is a completed value for one minute, not a moving
+    #: average - it still stands while some interference is going on.
     noise_floor_db: float = 0.0
-    #: Breitbandimpulse je Minute aus derselben Reihe.
+    #: Broadband impulses per minute from the same series.
     noise_impulses: float = 0.0
-    #: Staerkster Bin der letzten Zeile, relativ zum Noise Floor.
+    #: Strongest bin of the latest row, relative to the noise floor.
     peak_snr_db: float = 0.0
     events_total: int = 0
     events_written: int = 0
-    #: Ereignisse, die ueber ADS-B einem Flugzeug zugeordnet wurden.
+    #: Events matched to an aircraft via ADS-B.
     aircraft_matched: int = 0
-    #: Angewandter Oszillatorfehler in Hz.
+    #: Oscillator error applied, in Hz.
     lo_offset_hz: float = 0.0
-    #: Sekunden seit dem letzten Block der Quelle.
+    #: Seconds since the last block from the source.
     data_age: float = 0.0
-    #: Quelle liefert seit stall_timeout nichts mehr.
+    #: Source has delivered nothing for stall_timeout.
     stalled: bool = False
     restarts: int = 0
     last_error: str = ""
@@ -99,7 +98,7 @@ class Pipeline:
         self._last_data = 0.0
         self._next_restart = 0.0
         self._restart_delay = self.watchdog.restart_delay
-        #: Zuletzt erkannte Ereignisse, fuer Anzeige und Auswertung.
+        #: Most recently detected events, for display and evaluation.
         self.events: collections.deque[Event] = collections.deque(maxlen=500)
 
         self._in: queue.Queue = queue.Queue(maxsize=input_depth)
@@ -109,7 +108,7 @@ class Pipeline:
         self._lock = threading.Lock()
         self.stats = Stats()
 
-    # -- Lebenszyklus -----------------------------------------------------
+    # -- Life cycle --------------------------------------------------------
     def start(self) -> None:
         self._last_data = time.time()
         self._restart_delay = self.watchdog.restart_delay
@@ -132,7 +131,7 @@ class Pipeline:
         if self._worker is not None:
             self._worker.join(timeout=3.0)
             self._worker = None
-        # noch offene Spuren abschliessen und faellige Ereignisse schreiben
+        # close tracks that are still open and write events that are due
         if self.detector is not None:
             for event in self.detector.flush():
                 self._handle_event(event)
@@ -147,16 +146,16 @@ class Pipeline:
         if self.adsb is not None:
             self.adsb.source.stop()
 
-    # -- Datenfluss -------------------------------------------------------
+    # -- Data flow ---------------------------------------------------------
     def _on_samples(self, samples: np.ndarray, timestamp: float) -> None:
-        """Wird aus dem Quellen-Thread gerufen - nicht blockieren."""
+        """Called from the source thread - do not block."""
         self._last_data = time.time()
         with self._lock:
             self.stats.blocks_in += 1
         try:
             self._in.put_nowait((samples, timestamp))
         except queue.Full:
-            try:                      # aeltesten Block opfern
+            try:                      # sacrifice the oldest block
                 self._in.get_nowait()
                 self._in.put_nowait((samples, timestamp))
             except (queue.Empty, queue.Full):
@@ -177,7 +176,7 @@ class Pipeline:
                 baseband = self.ddc.process(samples)
                 if len(baseband) == 0:
                     continue
-                # Zeitstempel des ersten dezimierten Samples
+                # Time stamp of the first decimated sample
                 frames = self.spectrograph.feed(baseband, timestamp)
             except Exception as exc:  # pragma: no cover
                 with self._lock:
@@ -195,7 +194,7 @@ class Pipeline:
                     elapsed / max(block_time, 1e-6))
 
     def _analyse(self, frame: SpectrumFrame) -> None:
-        """Detektor und Aufzeichnung bekommen jede Zeile - ohne Verwerfen."""
+        """Detector and recorder get every row - nothing is dropped."""
         if self.archive is not None:
             self.archive.push(frame)
         if self.recorder is not None:
@@ -217,8 +216,8 @@ class Pipeline:
 
     def _handle_event(self, event: Event) -> None:
         if self.adsb is not None:
-            # Ein bekanntes Flugzeug an der passenden Stelle schlaegt jede
-            # Heuristik - die Frequenz laesst sich ja ausrechnen.
+            # A known aircraft in the right place beats any heuristic -
+            # after all, its frequency can be calculated.
             match = self.adsb.match(event)
             if match is not None:
                 event.kind = "aircraft"
@@ -237,7 +236,7 @@ class Pipeline:
             self.recorder.submit(event)
 
     def _maybe_calibrate(self) -> None:
-        """Geschaetzten Oszillatorfehler anwenden, sobald er belastbar ist."""
+        """Apply the estimated oscillator error as soon as it is reliable."""
         if self._calibrated or not self.calibrate_apply:
             return
         if self.calibrator is None or not self.calibrator.ready:
@@ -245,8 +244,8 @@ class Pipeline:
         offset = self.calibrator.offset_hz
         if offset is None:
             return
-        # Der Mischer laeuft phasenkontinuierlich weiter - die Korrektur
-        # erzeugt also keinen Sprung, nur eine andere Ablage.
+        # The mixer runs on phase-continuously - so the correction causes no
+        # jump, only a different offset.
         self.ddc.nco.freq = self.ddc.nco.freq - offset
         self._calibrated = True
         with self._lock:
@@ -258,13 +257,13 @@ class Pipeline:
         with self._lock:
             return [e for e in self.events if e.t_end >= since]
 
-    # -- Ueberwachung -----------------------------------------------------
+    # -- Monitoring --------------------------------------------------------
     def _check_stall(self) -> None:
-        """Liefert die Quelle noch?  Sonst Alarm und Neustartversuch.
+        """Is the source still delivering?  If not, alarm and try a restart.
 
-        Ein stehengebliebener Empfaenger meldet keinen Fehler - der Prozess
-        lebt, es kommt nur nichts mehr.  Ohne diese Pruefung laeuft der
-        Scanner die ganze Nacht weiter und zeichnet nichts auf.
+        A stalled receiver reports no error - the process is alive, there is
+        just nothing coming any more.  Without this check the scanner runs
+        on all night and records nothing.
         """
         if not self.watchdog.enabled:
             return
@@ -328,7 +327,7 @@ class Pipeline:
                 self.stats.frames_dropped += 1
 
     def drain(self, limit: int = 256) -> list[SpectrumFrame]:
-        """Alle fertigen Zeilen abholen (fuer die GUI)."""
+        """Fetch all finished rows (for the GUI)."""
         out: list[SpectrumFrame] = []
         for _ in range(limit):
             try:

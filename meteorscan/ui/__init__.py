@@ -1,15 +1,15 @@
-"""Oberflaeche - Qt wird erst geladen, wenn sie wirklich gebraucht wird.
+"""Interface - Qt is loaded only when it is really needed.
 
-Frueher standen hier gewoehnliche Importe.  Das hatte eine Nebenwirkung, die
-man erst auf einem kleinen Rechner merkt: ``from ..ui import colormaps`` im
-Recorder laedt zuerst dieses Paket, dieses Paket lud das Hauptfenster, und
-das Hauptfenster lud pyqtgraph samt PyQt6.  Damit brauchte auch ein
-kopfloser Lauf, ein Tagesbericht und selbst ``--make-icon`` die gesamte
-Qt-Schicht - auf einem Raspberry Pi ohne installiertes PyQt6 waere
-``--headless`` schlicht mit einem ImportError abgebrochen.
+There used to be ordinary imports here.  That had a side effect one notices
+only on a small computer: ``from ..ui import colormaps`` in the recorder
+first loads this package, this package loaded the main window, and the main
+window loaded pyqtgraph along with PyQt6.  So even a headless run, a daily
+report and ``--make-icon`` needed the entire Qt layer - on a Raspberry Pi
+without PyQt6 installed, ``--headless`` would simply have aborted with an
+ImportError.
 
-Mit ``__getattr__`` (PEP 562) bleibt ``from meteorscan.ui import MainWindow``
-unveraendert moeglich, aber Qt kommt erst beim Zugriff.
+With ``__getattr__`` (PEP 562) ``from meteorscan.ui import MainWindow``
+remains possible unchanged, but Qt comes only on access.
 """
 from __future__ import annotations
 

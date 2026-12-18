@@ -1,12 +1,12 @@
-"""HTTP-Server der Weboberflaeche - nur Standardbibliothek.
+"""HTTP server of the web interface - standard library only.
 
-Bewusst ohne Framework: der Server laeuft dauerhaft neben dem Scanner auf
-einem Rechner, der nicht ihm allein gehoert.  Jede zusaetzliche Abhaengigkeit
-waere eine weitere Stelle, an der ein Update den Nachtlauf stoert.
+Deliberately without a framework: the server runs permanently next to the
+scanner on a computer that is not its alone.  Every additional dependency
+would be another place where an update disturbs the night run.
 
-Geschrieben wird nur an einer Stelle: ein Tagesbericht auf Knopfdruck.  Der
-laeuft als eigener Prozess mit niedriger Prioritaet, damit er dem Empfang
-keine Rechenzeit wegnimmt, und immer nur einer zur Zeit.
+Something is written in one place only: a daily report at the push of a
+button.  It runs as a process of its own with low priority so that it takes
+no computing time from the reception, and only one at a time.
 """
 from __future__ import annotations
 
@@ -35,32 +35,32 @@ from ..report.counts import METEOR_KINDS
 from ..report.theme import resolve as resolve_theme
 from .stats import (CHARTS, MAX_COMPARE, MAX_DAYS, MIN_COVERAGE, Charts,
                     Window, events, events_csv, kind_color, rejected,
-                    rejected_csv, shower_fit)
+                    rejected_csv, shower_fit, read_only_uri)
 
-#: Nur diese Endungen werden ausgeliefert.  Der Ereignisordner enthaelt
-#: auch iq.npz mit fast einem Megabyte je Ereignis - das braucht im
-#: Browser niemand, und der Bericht ist die Stelle fuer Rohdaten.
+#: Only these extensions are served.  The event folder also contains iq.npz
+#: with almost a megabyte per event - nobody needs that in a browser, and
+#: the report is the place for raw data.
 SERVED = {".png": "image/png", ".wav": "audio/wav",
           ".html": "text/html; charset=utf-8",
           ".json": "application/json", ".csv": "text/csv; charset=utf-8"}
 
-#: So alt darf die Archivdatei der laufenden Stunde sein, bevor der Scanner
-#: als stehend gilt.  Der Schreiber puffert 128 Zeilen, also rund 11 s;
-#: 30 s lassen Luft fuer einen langsamen Flush, ohne einen echten
-#: Ausfall lange zu verschweigen.
+#: The archive file of the current hour may be this old before the scanner
+#: counts as stalled.  The writer buffers 128 rows, that is about 11 s; 30 s
+#: leave room for a slow flush without concealing a real outage for long.
 ARCHIVE_STALE = 30.0
-#: Ohne Archiv bleibt nur die Noise-Reihe, die einmal je Minute schreibt.
+#: Without an archive only the noise series remains, which writes once a
+#: minute.
 NOISE_STALE = 180.0
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def lan_client(address: str) -> bool:
-    """Gehoert die Gegenstelle zum Heimnetz?
+    """Does the remote end belong to the home network?
 
-    Geprueft wird die Absenderadresse, nicht die Bindung des Servers: ein
-    versehentlich weitergeleiteter Port am Router kommt dann zwar durch,
-    wird aber mit einer oeffentlichen Absenderadresse abgewiesen.
+    The address of the sender is checked, not the binding of the server: an
+    accidentally forwarded port at the router then does get through but is
+    turned away because of its public sender address.
     """
     try:
         ip = ipaddress.ip_address(address.split("%")[0])
@@ -72,7 +72,7 @@ def lan_client(address: str) -> bool:
 
 
 def _de_date(iso: str) -> str:
-    """2026-12-12 -> 12.12.2026 - so, wie es im Bericht auch steht."""
+    """2026-12-12 -> the format of the selected language, as in the report."""
     return date.fromisoformat(iso[:10]).strftime(tr("%Y-%m-%d"))
 
 
@@ -86,12 +86,12 @@ def _utc(value: str) -> datetime:
 
 
 class Station:
-    """Alles, was die Oberflaeche ueber die Station wissen kann - lesend."""
+    """Everything the interface can know about the station - read only."""
 
     def __init__(self, cfg, root: str | Path | None = None) -> None:
         self.cfg = cfg
-        # Die Pfade in events.db sind relativ zum Projektverzeichnis; der
-        # Server muss also von dort aus laufen wie der Scanner selbst.
+        # The paths in events.db are relative to the project directory; so
+        # the server has to run from there like the scanner itself.
         self.root = Path(root or Path.cwd()).resolve()
         self.events_dir = (self.root / cfg.record.directory).resolve()
         self.db_path = self.events_dir / "events.db"
@@ -100,15 +100,15 @@ class Station:
         self.reports_dir = (self.root / cfg.web.reports).resolve()
         self.log_path = (self.root / cfg.web.log) if cfg.web.log else None
 
-    # -- Datenbank ---------------------------------------------------------
+    # -- Database ----------------------------------------------------------
 
     def _db(self) -> sqlite3.Connection | None:
         if not self.db_path.exists():
             return None
-        # mode=ro: der Server darf die Datenbank nie anlegen oder sperren.
-        # Die Abfragen dauern Millisekunden; der Rekorder wartet bis zu
-        # fuenf Sekunden auf eine Sperre, kommt also immer durch.
-        db = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True,
+        # mode=ro: the server must never create or lock the database. The
+        # queries take milliseconds; the recorder waits up to five seconds
+        # for a lock, so it always gets through.
+        db = sqlite3.connect(read_only_uri(self.db_path), uri=True,
                              timeout=2.0)
         db.row_factory = sqlite3.Row
         return db
@@ -116,13 +116,13 @@ class Station:
     def events(self, day: str | None = None, limit: int = 30,
                meteors: bool | None = True,
                since: str | None = None) -> list[dict]:
-        """Ereignisse, neuestes zuerst.
+        """Events, newest first.
 
-        ``meteors=True`` ist dieselbe Auswahl wie im Tagesbericht: nur
-        ``METEOR_KINDS``.  Flugzeuge, Stoertraeger und Breitbandstoerungen
-        stehen dort unter "Aussortiert" - die Oberflaeche zeigt sie nur,
-        wenn ausdruecklich nach ihnen gefragt wird (``False``), und
-        ``None`` liefert alles.
+        ``meteors=True`` is the same selection as in the daily report: only
+        ``METEOR_KINDS``.  Aircraft, interfering carriers and broadband
+        interference are listed there as rejected - the interface shows them
+        only if explicitly asked for (``False``), and ``None`` returns
+        everything.
         """
         db = self._db()
         if db is None:
@@ -159,7 +159,7 @@ class Station:
         return out
 
     def hourly(self, day: str) -> list[int]:
-        """Meteore je UTC-Stunde eines Tages - die Liveansicht der Rate."""
+        """Meteors per UTC hour of a day - the live view of the rate."""
         counts = [0] * 24
         db = self._db()
         if db is None:
@@ -178,10 +178,10 @@ class Station:
         return counts
 
     def hourly_24(self, now: datetime) -> list[tuple[str, int]]:
-        """Meteore je Stunde fuer die letzten 24 Stunden, aelteste zuerst.
+        """Meteors per hour for the last 24 hours, oldest first.
 
-        Rollend statt ab Mitternacht, damit Diagramm, Kacheln und Galerie
-        denselben Zeitraum zeigen.  Die laufende Stunde ist die letzte.
+        Rolling instead of from midnight, so that chart, tiles and gallery
+        show the same period.  The current hour is the last one.
         """
         first = now.replace(minute=0, second=0, microsecond=0) \
             - timedelta(hours=23)
@@ -203,7 +203,7 @@ class Station:
         return list(counts.items())
 
     def days(self) -> list[tuple[str, int, int]]:
-        """``(Tag, Meteore, aussortiert)``, neuester zuerst."""
+        """``(day, meteors, rejected)``, newest first."""
         db = self._db()
         if db is None:
             return []
@@ -218,7 +218,7 @@ class Station:
             db.close()
 
     def span(self) -> tuple[date, date] | None:
-        """Erster und letzter Tag mit einem Meteor."""
+        """First and last day with a meteor."""
         db = self._db()
         if db is None:
             return None
@@ -234,7 +234,7 @@ class Station:
             return None
         return date.fromisoformat(a), date.fromisoformat(b)
 
-    # -- Lebenszeichen -----------------------------------------------------
+    # -- Signs of life -----------------------------------------------------
 
     def newest_archive(self) -> Path | None:
         if self.archive_dir is None or not self.archive_dir.is_dir():
@@ -248,14 +248,14 @@ class Station:
         return None
 
     def log_tail(self, lines: int = 12) -> tuple[list[str], int, str | None]:
-        """Letzte Zeilen des laufenden Abschnitts, Watchdog-Zahl, Startzeit.
+        """Last lines of the current section, watchdog count, start time.
 
-        Nur der Abschnitt seit dem letzten Start zaehlt: ein Neustart der
-        Quelle im August sagt nichts ueber die Nacht von heute.
+        Only the section since the last start counts: a restart of the
+        source in August says nothing about tonight.
         """
         if self.log_path is None or not self.log_path.is_file():
             return [], 0, None
-        # Das Protokoll waechst ueber Monate - nur das Ende lesen.
+        # The log grows over months - read only the end.
         with open(self.log_path, "rb") as fh:
             fh.seek(0, os.SEEK_END)
             fh.seek(max(0, fh.tell() - 256_000))
@@ -263,7 +263,8 @@ class Station:
         section = text.split("\n=====")[-1].splitlines()
         started = None
         if section and section[0].strip().endswith("====="):
-            # Kopfzeile des Startobjekts: "===== 2026-12-12 17:16:23 UTC ====="
+            # Header line of the launcher: "===== 2026-12-12 17:16:23 UTC
+            # ====="
             found = re.search(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})", section[0])
             if found:
                 started = f"{_de_date(found.group(1))} {found.group(2)}"
@@ -277,9 +278,9 @@ class Station:
         today = datetime.fromtimestamp(now, tz=timezone.utc)
         hour_ago = today - timedelta(hours=1)
         day_ago = today - timedelta(hours=24)
-        # Die Zeitraeume stehen ausgeschrieben mit drin: eine Zahl ohne
-        # "seit wann" ist auf einer Seite, die man irgendwann aufruft, nicht
-        # zu deuten.
+        # The periods are written out along with the values: a number
+        # without "since when" cannot be interpreted on a page that is
+        # opened at some arbitrary time.
         out: dict = {"utc": today.strftime("%Y-%m-%d %H:%M:%S"),
                      "live": False, "archive": None, "noise": None,
                      "today": {}, "last_hour": 0, "total_today": 0,
@@ -315,7 +316,7 @@ class Station:
                     row = db.execute("SELECT utc, floor_db FROM noise"
                                      " ORDER BY utc DESC LIMIT 1").fetchone()
                 except sqlite3.OperationalError:
-                    row = None      # alte Datenbank ohne Noise-Reihe
+                    row = None      # old database without a noise series
                 if row is not None:
                     out["noise"] = {
                         "utc": row["utc"], "floor_db": round(row["floor_db"], 2),
@@ -327,8 +328,8 @@ class Station:
         if out["noise"] is not None:
             out["noise"]["minute"] = _utc(out["noise"]["utc"]).strftime("%H:%M")
 
-        # Das Archiv ist das ehrlichere Lebenszeichen: es schreibt jede Zeile,
-        # die Noise-Reihe nur eine Minute im Nachhinein.
+        # The archive is the more honest sign of life: it writes every row,
+        # the noise series only one minute after the fact.
         if out["archive"] is not None and self.archive_dir is not None:
             out["live"] = out["archive"]["age"] < ARCHIVE_STALE
         elif out["noise"] is not None:
@@ -336,14 +337,14 @@ class Station:
         out["log"], out["watchdog"], out["started"] = self.log_tail()
         return out
 
-    # -- Dateien -----------------------------------------------------------
+    # -- Files -------------------------------------------------------------
 
     def resolve_file(self, rel: str) -> Path | None:
-        """Pfad aus der URL - nur innerhalb der freigegebenen Ordner.
+        """Path from the URL - only within the released folders.
 
-        ``config.toml`` liegt eine Ebene ueber ``events/``; ein ``..`` in
-        der Adresse darf dort nicht hinkommen.  Deshalb wird erst aufgeloest
-        und dann geprueft, nicht umgekehrt.
+        ``config.toml`` is one level above ``events/``; a ``..`` in the
+        address must not get there.  That is why the path is first resolved
+        and then checked, not the other way round.
         """
         try:
             path = (self.root / rel).resolve()
@@ -364,10 +365,10 @@ class Station:
 
 
 class ReportJob:
-    """Ein Tagesbericht auf Knopfdruck, hoechstens einer zur Zeit."""
+    """A daily report at the push of a button, one at a time at most."""
 
     def __init__(self, command) -> None:
-        #: ``command(tag) -> list[str]``; austauschbar fuer den Selbsttest.
+        #: ``command(day) -> list[str]``; replaceable for the self-test.
         self.command = command
         self._lock = threading.Lock()
         self.running: str | None = None
@@ -410,12 +411,12 @@ class ReportJob:
 
 
 class Scheduler:
-    """Berichte ohne Knopfdruck.
+    """Reports without the push of a button.
 
-    Der Vortag wird einmal nach ``daily_at`` (UTC) geschrieben - das ist der
-    Bericht fuers Archiv, mit vollstaendiger Nacht.  Ein laufender Bericht
-    fuer heute ist nur auf Wunsch dabei (``report_every`` Minuten): er wird
-    bei jedem Lauf komplett neu gerechnet und gleich wieder ueberholt.
+    The previous day is written once after ``daily_at`` (UTC) - that is the
+    report for the archive, with the complete night.  A running report for
+    today is included only on request (``report_every`` minutes): it is
+    recalculated completely on every run and outdated right away.
     """
 
     def __init__(self, station: Station, job: ReportJob,
@@ -429,15 +430,15 @@ class Scheduler:
         if self.daily_at:
             hh, mm = (int(x) for x in self.daily_at.split(":"))
             self._at = hh * 60 + mm
-        # Ist der Bericht von gestern schon da, nicht nach jedem Neustart
-        # des Servers noch einmal rechnen.
+        # If yesterday's report is already there, do not calculate it again
+        # after every restart of the server.
         yesterday = (datetime.now(timezone.utc).date()
                      - timedelta(days=1)).isoformat()
         if (station.reports_dir / f"daily_{yesterday}.html").exists():
             self._done_for = yesterday
 
     def tick(self, now: datetime | None = None) -> str | None:
-        """Einmal pruefen und hoechstens einen Bericht anstossen."""
+        """Check once and trigger one report at most."""
         now = now or datetime.now(timezone.utc)
         if self.job.state()["running"]:
             return None
@@ -445,8 +446,9 @@ class Scheduler:
             yesterday = (now.date() - timedelta(days=1)).isoformat()
             if self._done_for != yesterday:
                 self._done_for = yesterday
-                # Datum ausschreiben statt "gestern": laeuft der Bericht
-                # ueber Mitternacht, meinte "gestern" sonst einen anderen Tag.
+                # Write out the date instead of "yesterday": if the report
+                # runs across midnight, "yesterday" would otherwise mean a
+                # different day.
                 self.job.start(yesterday)
                 return yesterday
         if self.every and now.timestamp() - self._last_today >= self.every:
@@ -459,34 +461,34 @@ class Scheduler:
         while True:
             try:
                 self.tick()
-            except Exception as exc:          # Server soll weiterlaufen
+            except Exception as exc:          # the server should keep running
                 print(f"[web] schedule: {exc}", flush=True)
             time.sleep(interval)
 
 
 def daily_command(config: str | None, reports: str):
-    """Aufruf fuer einen Bericht - derselbe wie von der Kommandozeile."""
+    """Call for a report - the same as from the command line."""
     def build(tag: str) -> list[str]:
         cmd = [sys.executable, "-m", "meteorscan"]
         if config:
             cmd += ["--config", config]
         cmd += ["--daily", "--daily-date", tag, "--report-out", reports]
-        # nice: der Bericht rechnet bei einem vollen Tag eine Minute lang
-        # Spektrogramme durch - der Empfang soll davon nichts merken.
+        # nice: on a full day the report works through spectrograms for a
+        # minute - the reception should not notice it.
         nice = shutil.which("nice")
         return ([nice, "-n", "15"] + cmd) if nice else cmd
     return build
 
 
-# -- Seiten ----------------------------------------------------------------
+# -- Pages -----------------------------------------------------------------
 #
-# Kopf, Kacheln, Stilblatt, Logo und Favicon kommen aus dem Tagesbericht
-# selbst, nicht aus einer Kopie: so sehen Bericht und Oberflaeche auch nach
-# der naechsten Aenderung am Bericht noch gleich aus.  report.daily laedt
-# matplotlib erst beim Zeichnen, der Import kostet also nichts.
+# Header, tiles, style sheet, logo and favicon come from the daily report
+# itself, not from a copy: that way report and interface still look the same
+# after the next change to the report.  report.daily loads matplotlib only
+# when drawing, so the import costs nothing.
 
-#: Was nur die Oberflaeche braucht - alles andere steht im Stilblatt des
-#: Berichts.
+#: What only the interface needs - everything else is in the style sheet of
+#: the report.
 EXTRA_CSS = """
 nav.tabs { display: flex; gap: 4px; margin: 18px 0 0; flex-wrap: wrap; }
 nav.tabs a { color: var(--muted); text-decoration: none; font-size: 13px;
@@ -569,9 +571,9 @@ def _status_js() -> str:
 #: ``Pipeline`` and the one of scanners from before the translation.
 RESTART_MARKS = ("Restarting the source", "neu gestartet")
 
-#: Tagesberichte oeffnen in einem eigenen Tab: sie sind gross (bis 66 MB)
-#: und brauchen eine Weile zum Laden - die Liveansicht soll dabei offen
-#: bleiben und weiter nachladen.
+#: Daily reports open in a tab of their own: they are large (up to 66 MB)
+#: and take a while to load - the live view should stay open meanwhile and
+#: keep refreshing.
 NEW_TAB = ' target="_blank" rel="noopener"'
 
 
@@ -584,12 +586,12 @@ def _clock(utc: str) -> str:
 
 
 def _shot(ev: dict, root: Path) -> str:
-    """Karte wie im Tagesbericht.
+    """Card as in the daily report.
 
-    Gleicher Aufbau wie dort, damit dasselbe Skript die Grossansicht,
-    die Metadaten und den Ton bedient.  Nur stehen hier Adressen statt
-    eingebetteter Daten - die Seite bleibt klein, der Browser laedt Bild
-    und Ton erst, wenn sie gebraucht werden.
+    Same structure as there, so that the same script serves the large view,
+    the metadata and the sound.  Only there are addresses here instead of
+    embedded data - the page stays small, the browser loads image and sound
+    only when they are needed.
     """
     from ..report.daily import (ICON_DOWN, ICON_INFO, ICON_PLAY, ICON_STOP,
                                 ICON_WAV, kind_label, EventRow, _facts_table, _kind_var)
@@ -617,7 +619,7 @@ def _shot(ev: dict, root: Path) -> str:
                      f'<span class="stop">{ICON_STOP}</span></button>')
         track = (f'<audio preload="none" '
                  f'src="/file/{path}/audio.wav"></audio>')
-        # Die volle Aufnahme aus dem Ereignisordner, nicht beschnitten
+        # The full recording from the event folder, not cropped
         tools.append(f'<a class="tool js-wav" href="#" '
                      f'data-name="meteor_{utc:%Y-%m-%d_%H%M%S}_{ev["id"]}.wav" '
                      f'title="{tr("Download recording")}" '
@@ -643,7 +645,7 @@ def _shot(ev: dict, root: Path) -> str:
 
 
 def _lightbox_hint() -> str:
-    """Unter jeder Galerie, wie im Tagesbericht."""
+    """Below every gallery, as in the daily report."""
     return (tr("<p class=\"lb-hint\">Click an image for the large view "
                "&ndash; browse there with &lsaquo; &rsaquo; or the arrow "
                "keys, close with X or Esc. The icons show the metadata, "
@@ -659,11 +661,11 @@ def _gallery(events: list[dict], root: Path) -> str:
 
 
 def stats_range(query: dict) -> tuple:
-    """``(Fenster, Hinweis)`` aus ``?start=&end=&start_hour=&end_hour=``.
+    """``(window, note)`` from ``?start=&end=&start_hour=&end_hour=``.
 
-    Ohne Angabe die letzten sieben Tage, ohne Uhrzeit ganze Tage.  Was
-    nicht passt, wird zurechtgerueckt statt abgewiesen - mit einem Hinweis,
-    damit niemand eine andere Zahl liest, als er gefragt hat.
+    Without a value the last seven days, without a time whole days.  What
+    does not fit is adjusted instead of rejected - with a note, so that
+    nobody reads a different number than they asked for.
     """
     today = datetime.now(timezone.utc).date()
     notes = []
@@ -694,16 +696,16 @@ def stats_range(query: dict) -> tuple:
     first = day("start", last - timedelta(days=6))
     h0, h1 = hour("start_hour"), hour("end_hour")
     if first > last:
-        # Mitsamt den Uhrzeiten tauschen, sofern welche dabeistehen
+        # Swap along with the hours, if there are any
         first, last, h0, h1 = last, first, h1, h0
     h0 = 0 if h0 is None else h0
     h1 = 24 if h1 is None else h1
-    # 24 Uhr als Anfang und 0 Uhr als Ende sind der Nachbartag
+    # 24:00 as the start and 0:00 as the end are the neighboring day
     if h0 == 24:
         first, h0 = first + timedelta(days=1), 0
     if h1 == 0 and last > first:
         last, h1 = last - timedelta(days=1), 24
-    if first > last:                       # beides dieselbe Mitternacht
+    if first > last:                       # both the same midnight
         first = last
     if first == last and h0 > h1:
         h0, h1 = h1, h0
@@ -737,8 +739,8 @@ class Pages:
             base, alt = resolve_theme("dark", "orange")
             mode, accent = "dark", "orange"
         self.css = stylesheet(mode, accent) + EXTRA_CSS
-        # Logo und Favicon einmal beim Start einbetten: sie aendern sich
-        # nicht, und jede Seite liefe sonst erneut durch base64 und PIL.
+        # Embed logo and favicon once at the start: they do not change, and
+        # every page would otherwise go through base64 and PIL again.
         self.logos = ""
         source = cfg.station.logo or ""
         if source:
@@ -751,16 +753,17 @@ class Pages:
                 f' src="{d}" alt="">' for p, d in marks if d)
         try:
             self.favicon = _favicon(cfg.ui.icon)
-        except Exception:             # Icon ist Zierde, kein Grund zu sterben
+        except Exception:             # the icon is decoration, no reason to die
             self.favicon = ""
-        # Grossansicht samt Skript unveraendert aus dem Tagesbericht; ohne
-        # Galerie auf der Seite kehrt das Skript sofort zurueck.
+        # Large view including the script, unchanged from the daily report;
+        # without a gallery on the page the script returns at once.
         self.lightbox = lightbox_markup()
         self.script = SCRIPT
         self.who = _station_block(cfg.station)
-        # Diagramme der Statistik in der Grundpalette der Seite.  Bei
-        # "auto" folgen sie nicht dem Hell/Dunkel-Wechsel - ein PNG kann
-        # das nicht, und zwei Saetze je Abruf zu zeichnen lohnt nicht.
+        # Charts of the statistics in the base palette of the page.  With
+        # "auto" they do not follow the change between light and dark - a
+        # PNG cannot do that, and drawing two sets per request is not worth
+        # it.
         self.charts = Charts(station.db_path,
                              station.archive_dir or station.root / "archive",
                              base, cfg.ui.colormap,
@@ -868,8 +871,8 @@ class Pages:
                         since_24h=s["since_24h"], shown=shown)
                      + _gallery(recent, self.station.root))
         else:
-            # Ein leeres Diagramm mit 24 Nullen sieht nach Messung aus, sagt
-            # aber nichts - eine Zeile mit dem Zeitraum reicht.
+            # An empty chart with 24 zeros looks like a measurement but says
+            # nothing - a line with the period is enough.
             body += tr("<h2>Last 24 hours</h2>")
             text = tr("No meteor since {since_24h} UTC.",
                       since_24h=s["since_24h"])
@@ -946,8 +949,8 @@ class Pages:
                         self=_esc(self._rel(rep)), NEW_TAB=NEW_TAB, rep=rep))
         body += tr("<h2>Meteors</h2>") + _gallery(meteors, self.station.root)
         if rejected:
-            # Wie im Bericht: aussortiert heisst nicht verschwiegen, aber
-            # auch nicht in der Galerie - nur als Tabelle zum Nachpruefen.
+            # As in the report: rejected does not mean concealed, but not in
+            # the gallery either - only as a table for checking.
             body += (tr("<h2>Rejected</h2><details "
                         "class=\"panel\"><summary>{rejected} events that are "
                         "not meteors &ndash; "
@@ -1025,7 +1028,7 @@ class Pages:
         return self.frame("/reports", tr("Reports"), sub, body)
 
     def _rejected(self, window: Window, figure) -> str:
-        """Was der Klassifikator aussortiert hat - oder warum hier nichts steht."""
+        """What the classifier rejected - or why there is nothing here."""
         from ..report.daily import _kind_chip
 
         head = tr("<h2>Rejected</h2>")
@@ -1092,7 +1095,7 @@ class Pages:
                          "Which meteor belongs to the shower cannot be told."))
 
     def _compare(self, window: Window, figure) -> str:
-        """Jahresvergleich - oder ein Satz, warum es (noch) keinen gibt."""
+        """Comparison of years - or a sentence why there is none (yet)."""
         head = tr("<h2>Year comparison</h2>")
         if window.days > MAX_COMPARE:
             return (head + tr("<p class=\"note\">The comparison needs a "
@@ -1115,7 +1118,7 @@ class Pages:
                x=', '.join(map(str, years))))
 
     def _rmob(self, first: date, last: date) -> str:
-        """Monatsdateien fuer jeden Monat, den der Zeitraum beruehrt."""
+        """Monthly files for every month the period touches."""
         months = []
         y, m = first.year, first.month
         while (y, m) <= (last.year, last.month):
@@ -1154,8 +1157,9 @@ class Pages:
                     f'&amp;end={b.isoformat()}">{label}</a>')
 
         def hour_select(name: str, title: str, values, chosen: int) -> str:
-            # Auswahl statt Zeitfeld: gerechnet wird in vollen Stunden, und
-            # 24:00 als Tagesende kennt <input type="time"> nicht.
+            # Selection instead of a time field: calculation is in full
+            # hours, and <input type="time"> does not know 24:00 as the end
+            # of a day.
             options = "".join(
                 f'<option value="{h}"{" selected" if h == chosen else ""}>'
                 f"{h:02d}:00</option>" for h in values)
@@ -1184,7 +1188,7 @@ class Pages:
         if note:
             body += f'<p class="note">{_esc(note)}</p>'
 
-        # Kennzahlen, jede mit ihrem Zeitraum
+        # Key figures, each with its period
         observed_days = int(r.observed.any(axis=1).sum())
         rate = meteors / hours if hours > 0 else 0.0
         peak = ""
@@ -1203,7 +1207,7 @@ class Pages:
                        tr("meteors divided by observing time"))]
         if peak:
             tiles.append(_tile(tr("Busiest hour"), peak[0], peak[1]))
-        # Die Klassenpunkte in denselben Farben wie die Balken darunter
+        # The dots of the classes in the same colors as the bars below
         tone = kind_color(self.charts.theme, "underdense")
         body += (f'<div class="tiles" style="--kind-underdense:{tone}">'
                  f'{"".join(tiles)}</div>')
@@ -1300,8 +1304,8 @@ class Handler(BaseHTTPRequestHandler):
     lan_only = True
 
     def log_message(self, fmt, *args) -> None:
-        # Kein Protokoll je Abruf: der Server laeuft wochenlang, und eine
-        # Statusseite, die sich alle 15 s meldet, wuerde jedes Log fluten.
+        # No log entry per request: the server runs for weeks, and a status
+        # page that reports every 15 s would flood any log.
         pass
 
     def _allowed(self) -> bool:
@@ -1351,7 +1355,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send_error(HTTPStatus.NOT_FOUND)
         except (BrokenPipeError, ConnectionResetError):
-            pass        # Browser hat die Seite verlassen
+            pass        # the browser has left the page
         except sqlite3.OperationalError as exc:
             self._send(tr("Database not readable right now: {exc}",
                           exc=_esc(exc)),
@@ -1363,8 +1367,8 @@ class Handler(BaseHTTPRequestHandler):
         if urlsplit(self.path).path != "/reports":
             self.send_error(HTTPStatus.NOT_FOUND)
             return
-        # Nur Formulare von dieser Seite selbst.  Sonst koennte jede fremde
-        # Webseite, die jemand im Heimnetz aufruft, Berichte anstossen.
+        # Only forms from this page itself.  Otherwise any foreign web page
+        # opened by someone in the home network could trigger reports.
         own = f"http://{self.headers.get('Host', '')}"
         origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
         if not origin or not (origin == own or origin.startswith(own + "/")):
@@ -1372,17 +1376,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         size = min(int(self.headers.get("Content-Length") or 0), 4096)
         form = parse_qs(self.rfile.read(size).decode("utf-8", "replace"))
-        # Mehrere Felder heissen "day" (Knoepfe und Eingabefeld): das erste
-        # nicht leere gewinnt.
+        # Several fields are named "day" (buttons and input field): the
+        # first one that is not empty wins.
         tag = next((t.strip() for t in form.get("day", []) if t.strip()), "")
         note = self.pages.job.start(tag)
         self._send(self.pages.reports(f"{tag or '(leer)'}: {note}"))
 
     def _stats_file(self, name: str, query: dict) -> None:
-        """Diagramm oder Stundentabelle der Statistik.
+        """Chart or hourly table of the statistics.
 
-        ``dl=1`` schickt sie als Anhang: dann speichert auch ein Browser,
-        der das ``download``-Attribut nicht kennt, statt anzuzeigen.
+        ``dl=1`` sends it as an attachment: then even a browser that does
+        not know the ``download`` attribute saves it instead of displaying
+        it.
         """
         window, _ = stats_range(query)
         stem = window.stem
@@ -1413,7 +1418,7 @@ class Handler(BaseHTTPRequestHandler):
         elif name.endswith(".png") and name[:-4] in CHARTS:
             try:
                 data = charts.png(name[:-4], window)
-            except KeyError:              # keine Rauschreihe im Zeitraum
+            except KeyError:              # no noise series in the period
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             ctype, fname = "image/png", f"meteor_{name[:-4]}_{stem}.png"
@@ -1439,8 +1444,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         size = path.stat().st_size
         start, end = 0, size - 1
-        # Byte-Bereiche: Safari und iOS spielen Audio nur ab, wenn der
-        # Server sie beherrscht - sonst bleibt der Player einfach grau.
+        # Byte ranges: Safari and iOS play audio only if the server supports
+        # them - otherwise the player simply stays gray.
         rng = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
         partial = rng is not None and size > 0
         if partial:
@@ -1488,9 +1493,9 @@ def make_server(station: Station, job: ReportJob, host: str, port: int,
 
 
 def _lan_address() -> str | None:
-    """Eigene Adresse im Heimnetz, fuer die Startmeldung.
+    """Own address in the home network, for the start message.
 
-    UDP-connect schickt kein Paket, es fragt nur die Routingtabelle.
+    A UDP connect sends no packet, it only asks the routing table.
     """
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:

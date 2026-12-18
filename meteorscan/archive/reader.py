@@ -1,4 +1,4 @@
-"""Archiv wieder einlesen - fuer die Neuauswertung ganzer Naechte."""
+"""Read the archive back - to evaluate whole nights again."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -20,8 +20,8 @@ class ArchiveReader:
         self.dtype = record_dtype(self.bins)
         self.freqs = np.linspace(self.meta["freq_lo"], self.meta["freq_hi"],
                                  self.bins)
-        # Zeilenzahl aus der Dateigroesse - so ist auch eine abgebrochene
-        # Aufzeichnung vollstaendig lesbar.
+        # Number of rows from the file size - so even an aborted recording
+        # can be read in full.
         self.rows = self.path.stat().st_size // self.dtype.itemsize
 
     @property
@@ -39,28 +39,28 @@ class ArchiveReader:
                 yield SpectrumFrame(power[i], float(times[i]), self.freqs)
 
     def spectrogram(self) -> tuple[np.ndarray, np.ndarray]:
-        """Ganze Datei als (Zeitstempel, Leistungsmatrix)."""
+        """The whole file as (time stamps, power matrix)."""
         data = np.memmap(self.path, dtype=self.dtype, mode="r",
                          shape=(self.rows,))
         return (np.array(data["t"]),
                 decode(np.asarray(data["p"]), self.offset_db))
 
     def times(self) -> np.ndarray:
-        """Nur die Zeitstempel - ohne die Leistungswerte zu entpacken.
+        """Only the time stamps - without unpacking the power values.
 
-        Wer wissen will, ob eine Datei einen Zeitpunkt abdeckt, muss dafuer
-        nicht 35 MB dekodieren.
+        Finding out whether a file covers a point in time should not require
+        decoding 35 MB.
         """
         data = np.memmap(self.path, dtype=self.dtype, mode="r",
                          shape=(self.rows,))
         return np.array(data["t"])
 
     def slice(self, t0: float, t1: float) -> tuple[np.ndarray, np.ndarray]:
-        """Ausschnitt zwischen zwei Zeitpunkten.
+        """Section between two points in time.
 
-        Entpackt wird nur, was gebraucht wird.  Fuer ein zugeschnittenes
-        Fenster von vier Sekunden sind das 47 Zeilen statt 42188 - gemessen
-        1186 ms gegen 25 ms.
+        Only what is needed gets unpacked.  For a cropped window of four
+        seconds that is 47 rows instead of 42188 - measured 1186 ms against
+        25 ms.
         """
         data = np.memmap(self.path, dtype=self.dtype, mode="r",
                          shape=(self.rows,))
@@ -75,7 +75,7 @@ class ArchiveReader:
 
 
 def find_archives(target: str | Path) -> list[Path]:
-    """Eine Datei, ein Tagesverzeichnis oder ein ganzes Archiv annehmen."""
+    """Accept a file, a day directory or a whole archive."""
     path = Path(target)
     if path.is_file():
         return [path]
