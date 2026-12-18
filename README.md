@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo.png">
+  <img src="assets/logo-light.png" alt="" height="56">
+</picture>
+
 # Meteor-Scanner
 
 Live waterfall for meteor scatter from the GRAVES radar (143.050 MHz) with an
@@ -10,6 +15,10 @@ interface. Measured with an RTL-SDR Blog V4.
 
 The program is called Meteor-Scanner; the Python package and the command are
 `meteorscan`.
+
+![Program window with spectrum and waterfall](docs/manual/img/window-en.jpg)
+
+*The program window, here with the built-in simulator: the long curve is an aircraft, the circles mark detected events.*
 
 **User manual (PDF):** [English](docs/meteor-scanner-manual-en.pdf) |
 [Deutsch](docs/meteor-scanner-handbuch-de.pdf). Sources and the build script
@@ -398,6 +407,10 @@ of 251 events, 29 remained. An interference line stands still, meteors do not.
 
 ## Event recording
 
+![Waterfall section of an overdense Geminid with cuts in time and frequency](docs/manual/img/overdense-en.jpg)
+
+*The image saved for an event: an overdense Geminid on December 15, 2026, 36.6 dB above the noise and 3.5 seconds long.*
+
 The trigger fires only when a ping is already over. That is why ring buffers
 for the spectrogram and the baseband IQ run along; writing starts `pre_roll`
 seconds **before** the trigger. Without this, exactly the steep leading edge
@@ -617,6 +630,10 @@ and calculates nothing.
 
 ## Three-dimensional view of single events
 
+![Event as a surface over frequency and time](docs/manual/img/event3d-en.jpg)
+
+*An event as a surface over frequency and time, drawn with `--plot3d-dark`.*
+
 ```bash
 .venv/bin/python -m meteorscan --config config.toml --plot3d best \
     --report-archive archive
@@ -694,8 +711,8 @@ Several decisions went into the display:
   carries the slope of the band and the absolute reception level with it;
   neither says anything about the event, and both make two images incomparable.
 - **Downsizing uses the maximum, not the mean.** A meteor occupies one to three
-  of more than eight hundred bins. Averaging eight of them can lose it entirely
-  - in the self-test, -1.2 dB remain of a 25 dB peak after averaging, but the
+  of more than eight hundred bins. Averaging eight of them can lose it entirely -
+  in the self-test, -1.2 dB remain of a 25 dB peak after averaging, but the
   full 25 dB with the maximum. With the usual windows no downsizing takes place
   at all; with 900 points per axis the grid is larger than the band.
 - **At the bottom it is cut off at the median.** The downward outliers of the
@@ -781,6 +798,10 @@ have cost half a minute.
 
 ## Evaluation: colorgramme and export
 
+![Colorgramme of five days](docs/manual/img/colorgramme-en.jpg)
+
+*Five days around the maximum of the Geminids 2026 as a colorgramme, here from the statistics page of the web interface.*
+
 ```bash
 .venv/bin/python -m meteorscan --report events/events.db \
     --report-archive archive --report-out report
@@ -823,6 +844,10 @@ RMOB.**
 
 ## Daily report as HTML
 
+![Beginning of a daily report with key figures and course of the day](docs/manual/img/report-en.jpg)
+
+*The beginning of a daily report.*
+
 ```bash
 .venv/bin/python -m meteorscan --config config.toml --daily \
     --report-archive archive
@@ -834,8 +859,8 @@ class overview, all screenshots and a table of events. Without `--daily-date`
 the last day with events is taken; `YYYY-MM-DD`, `today` and `yesterday` are
 allowed.
 
-**The report is a single file.** Charts and screenshots are embedded as Base64
-- it can be moved, attached and archived without losing images. Nothing is
+**The report is a single file.** Charts and screenshots are embedded as Base64 -
+it can be moved, attached and archived without losing images. Nothing is
 loaded from elsewhere, no script either.
 
 ### Light, dark or as the reader prefers
@@ -1055,8 +1080,8 @@ In addition its own `--report-out`, otherwise the second run overwrites the
 daily report of the first.
 
 **`--daily`, `--report`, `--noise` and `--stats` follow `[record] directory`.**
-Without an argument they take the database that *this* configuration writes to
-- it used to be fixed to `events/events.db`, and two instances with separate
+Without an argument they take the database that *this* configuration writes to -
+it used to be fixed to `events/events.db`, and two instances with separate
 directories got the same report from both, namely that of a third database. An
 explicit argument (`--daily path/to/events.db`) still overrides the
 configuration, and without a configuration file it remains `events/events.db`
@@ -1172,6 +1197,14 @@ Two things the report deliberately does differently from a mere count:
   see that without putting the CSV beside it.
 
 ## Web interface for the home network
+
+![Page Live of the web interface](docs/manual/img/live-en.jpg)
+
+*The page Live: every number states the period it refers to.*
+
+![Page Statistics of the web interface](docs/manual/img/statistics-en.jpg)
+
+*The page Statistics with the Geminids 2026.*
 
 ```bash
 .venv/bin/python -m meteorscan --config config.toml --serve
@@ -1593,8 +1626,8 @@ come back unnoticed.
 
 ## Aircraft matching via ADS-B (optional, default: off)
 
-The heuristic aircraft filter in the detector goes by duration and Doppler span
-- it is usually right, but only usually. With ADS-B it can instead be
+The heuristic aircraft filter in the detector goes by duration and Doppler span -
+it is usually right, but only usually. With ADS-B it can instead be
 calculated which frequency shift a known aircraft **must** produce at this
 place and at this time:
 
