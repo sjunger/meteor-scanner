@@ -88,6 +88,10 @@ class UiConfig:
     #: durchsichtigem Grund sitzt am besten.
     icon: str = ""
 
+    #: Language of web pages, daily report, charts and window: "en" or "de".
+    #: Console output and --help are always English.
+    language: str = "en"
+
 
 @dataclass
 class DetectConfig:
@@ -472,7 +476,7 @@ class Config:
         try:
             import tomllib
         except ModuleNotFoundError:  # < 3.11
-            raise SystemExit("--config braucht Python 3.11+ (tomllib)")
+            raise SystemExit("--config needs Python 3.11+ (tomllib)")
         with open(path, "rb") as fh:
             data = tomllib.load(fh)
         _merge(cfg, data)
@@ -493,7 +497,7 @@ def _merge(obj: Any, data: dict) -> None:
     known = {f.name: f for f in fields(obj)}
     for key, value in data.items():
         if key not in known:
-            raise SystemExit(f"Unbekannter Konfigurationsschluessel: {key}")
+            raise SystemExit(f"Unknown configuration key: {key}")
         current = getattr(obj, key)
         if is_dataclass(current) and isinstance(value, dict):
             _merge(current, value)

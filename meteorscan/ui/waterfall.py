@@ -9,6 +9,7 @@ import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore
 
 from ..dsp.spectrogram import SpectrumFrame
+from ..i18n import tr
 from . import colormaps
 
 pg.setConfigOption("imageAxisOrder", "row-major")
@@ -61,7 +62,7 @@ class WaterfallView(pg.GraphicsLayoutWidget):
         self.spectrum_plot = self.addPlot(row=0, col=0)
         self.spectrum_plot.setMenuEnabled(False)
         self.spectrum_plot.showGrid(x=True, y=True, alpha=0.25)
-        self.spectrum_plot.setLabel("left", "Pegel", units="dB")
+        self.spectrum_plot.setLabel("left", tr("Level"), units="dB")
         self.spectrum_plot.getAxis("bottom").setStyle(showValues=False)
         self.spectrum_plot.setMaximumHeight(140)
         self.spectrum_curve = self.spectrum_plot.plot(
@@ -76,8 +77,8 @@ class WaterfallView(pg.GraphicsLayoutWidget):
         self.wf_plot = self.addPlot(row=1, col=0,
                                     axisItems={"left": self.time_axis})
         self.wf_plot.setMenuEnabled(False)
-        self.wf_plot.setLabel("bottom", "Ablage vom Traeger", units="Hz")
-        self.wf_plot.setLabel("left", "Zeit (UTC)")
+        self.wf_plot.setLabel("bottom", tr("Offset from the carrier"), units="Hz")
+        self.wf_plot.setLabel("left", tr("Time (UTC)"))
         self.wf_plot.getViewBox().invertY(True)   # neueste Zeile oben
         self.wf_plot.setXLink(self.spectrum_plot)
 

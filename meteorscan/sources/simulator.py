@@ -82,8 +82,8 @@ class SimulatorSource(Source):
         self._noise_power = 10.0 ** (cfg.noise_floor_db / 10.0)
 
     def describe(self) -> str:
-        return (f"Simulator @ {self.sample_rate/1e3:.1f} kS/s, "
-                f"{self.cfg.meteor_rate:.0f} Meteore/min")
+        return ((f"Simulator @ {self.sample_rate/1e3:.1f} kS/s, "
+                f"{self.cfg.meteor_rate:.0f} meteors/min"))
 
     # -- Ereigniserzeugung ------------------------------------------------
     def _emit_event(self, event: _Event) -> None:

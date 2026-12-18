@@ -363,6 +363,7 @@ def scan_archive(target: str | Path, db_path: str | Path,
 
 # ---------------------------------------------------------------- Diagramm
 
+from ..i18n import tr
 from .theme import DARK, LIGHT, Theme
 
 ACCENT = DARK.accent
@@ -417,7 +418,7 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
     from ..ui import colormaps
 
     if series.empty:
-        raise ValueError("Noise-Floor-Reihe ist leer")
+        raise ValueError("the noise floor series is empty")
 
     days, grid = series.grid()
     wide = len(days) >= 2
@@ -466,9 +467,9 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
     x = _dates(t)
     ax.fill_between(x, col["quiet_db"], col["loud_db"], color=theme.accent,
                     alpha=0.22, linewidth=0,
-                    label="ruhigste bis lauteste Zeile (10 % .. 90 %)")
+                    label=tr("quietest to loudest row (10 % .. 90 %)"))
     ax.plot(x, col["floor_db"], color=theme.accent, linewidth=1.1,
-            label="Noise Floor je Minute")
+            label=tr("Noise floor per minute"))
     ax.set_ylabel("Noise Floor [dBFS]")
     ax.grid(color=raster, linewidth=0.6)
     ax.set_axisbelow(True)
@@ -476,7 +477,8 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
     for stamp, before, after in series.gain_changes():
         ax.axvline(mdates.date2num(stamp), color="#4cc9f0", linewidth=1.0,
                    linestyle="--")
-        ax.annotate(f"Verstaerkung {before:.0f} -> {after:.0f} dB",
+        ax.annotate(tr("Gain {before:.0f} -> {after:.0f} dB", before=before,
+                       after=after),
                     xy=(mdates.date2num(stamp), 1.0),
                     xycoords=("data", "axes fraction"),
                     xytext=(3, -10), textcoords="offset points",
@@ -493,7 +495,8 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
     # -- Impulse ----------------------------------------------------------
     imp.fill_between(x, 0.0, col["impulses"], color=grey, alpha=0.6,
                      linewidth=0)
-    imp.set_ylabel("Impulse\nje Minute", fontsize=8)
+    imp.set_ylabel(tr("Impulses\n"
+                      "per minute"), fontsize=8)
     imp.set_ylim(bottom=0)
     imp.grid(color=raster, linewidth=0.6)
     imp.set_axisbelow(True)
@@ -502,7 +505,7 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
     locator = mdates.AutoDateLocator(minticks=4, maxticks=9)
     imp.xaxis.set_major_locator(locator)
     imp.xaxis.set_major_formatter(mdates.DateFormatter(
-        "%H:%M" if span < 2 * 86400 else "%d.%m."))
+        "%H:%M" if span < 2 * 86400 else tr("%d %b")))
     imp.set_xlabel("UTC")
     ax.tick_params(labelbottom=False)
 
@@ -526,12 +529,12 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
                             vmin=lo, vmax=hi, interpolation="nearest",
                             extent=[0, 24, len(days), 0])
         heat.set_xticks(np.arange(0, 25, 3))
-        heat.set_xlabel("Stunde (UTC)")
+        heat.set_xlabel(tr("Hour (UTC)"))
         # Ueber Monate wird aus jeder Zeile eine Beschriftung, und die
         # liegen dann uebereinander.  Hoechstens rund 16 stehen lassen.
         every = max(1, int(np.ceil(len(days) / 16)))
         heat.set_yticks(np.arange(0, len(days), every) + 0.5)
-        heat.set_yticklabels([d.strftime("%d.%m.") for d in days[::every]],
+        heat.set_yticklabels([d.strftime(tr("%d %b")) for d in days[::every]],
                              fontsize=7)
         heat.grid(color="#ffffff20", linewidth=0.4)
         bar = fig.colorbar(image, ax=heat, pad=0.02)
@@ -539,7 +542,7 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
         bar.ax.tick_params(colors=grey, labelsize=7)
         bar.outline.set_edgecolor(kante)
         if masked.mask.any():
-            heat.text(0.995, -0.20, "grau = nicht gemessen",
+            heat.text(0.995, -0.20, tr("gray = not measured"),
                       transform=heat.transAxes, ha="right", va="top",
                       fontsize=7, color="#4a4a52")
 
@@ -550,8 +553,8 @@ def figure(series: NoiseSeries, title: str = "", colormap: str = "sdr",
         cycle.plot(hours, med, color=theme.accent, linewidth=1.2)
         cycle.set_xlim(0, 23)
         cycle.set_xticks(np.arange(0, 24, 6))
-        cycle.set_xlabel("Stunde (UTC)")
-        cycle.set_title("Tagesgang", fontsize=8.5)
+        cycle.set_xlabel(tr("Hour (UTC)"))
+        cycle.set_title(tr("Diurnal curve"), fontsize=8.5)
         cycle.grid(color=raster, linewidth=0.6)
         cycle.set_axisbelow(True)
 

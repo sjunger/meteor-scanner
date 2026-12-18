@@ -106,6 +106,8 @@ auto_levels = true
 # klingelt.  Die Glocke rechts in der Bedienleiste schaltet ihn um; der
 # kopflose Lauf hat keine Leiste und damit auch keinen Ton.
 alarm       = false
+language    = "en"            # web pages, daily report, charts and window:
+                              # "en" or "de"; the console is always English
 
 [sim]
 sample_rate    = 48_000.0

@@ -98,7 +98,7 @@ def incompatible(alt: dict, neu: dict) -> list[tuple[str, object, object]]:
 def read_sidecar(path: Path) -> dict:
     data = json.loads(sidecar_path(path).read_text())
     if data.get("magic") != MAGIC:
-        raise ValueError(f"{path}: kein Meteor-Scanner-Archiv")
+        raise ValueError(f"{path}: not a meteorscan archive")
     return data
 
 

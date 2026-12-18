@@ -28,7 +28,7 @@ from . import __version__
 from .ui.icon import write_icns, write_png
 
 #: Vorgabename - auch der Name, der im Dock und im Menue erscheint.
-APP_NAME = "Meteor-Scanner"
+APP_NAME = "Meteor Scanner"
 
 
 def _identifier(url: str = "") -> str:
@@ -79,7 +79,7 @@ def _launcher(python: Path, workdir: Path, config: str | None,
     call += list(extra)
 
     lines = ["#!/bin/sh",
-             "# Erzeugt von meteorscan --make-app; von Hand aenderbar.",
+             "# Created by meteorscan --make-app; may be edited by hand.",
              f"cd {shlex.quote(str(workdir))} || exit 1"]
 
     if log is not None:
@@ -99,7 +99,7 @@ def _launcher(python: Path, workdir: Path, config: str | None,
         # der Scanner endet - auch beim Absturz.  Ein vorgeschaltetes
         # "caffeinate ... python" taete es auch, machte aber caffeinate zum
         # Hauptprozess und damit das Paket im Dock namenlos.
-        lines += ["# Schlaf verhindern, solange der Scanner laeuft",
+        lines += ["# Prevent sleep while the scanner is running",
                   "caffeinate -is -w $$ &"]
 
     lines.append(f"exec {' '.join(shlex.quote(part) for part in call)} \"$@\"")
@@ -198,7 +198,7 @@ def make_desktop_entry(target: str | Path = ".", *, name: str = APP_NAME,
         "[Desktop Entry]\n"
         "Type=Application\n"
         f"Name={name}\n"
-        f"Comment={comment or 'Meteor-Scatter-Empfang'}\n"
+        f"Comment={comment or 'Meteor scatter reception'}\n"
         f"Exec={command}\n"
         f"Path={workdir}\n"
         f"Icon={image.resolve()}\n"
@@ -280,7 +280,6 @@ def make_launcher(target: str | Path = ".", **kwargs) -> Path:
         kwargs.pop("url", None)
         return make_desktop_entry(target, **kwargs)
     kwargs.pop("comment", None)
-    raise SystemExit("Startobjekte gibt es nur fuer macOS und Linux; "
-                     "unter Windows legt man eine Verknuepfung auf "
-                     "pythonw.exe -m meteorscan an und waehlt das mit "
-                     "--make-icon erzeugte .ico aus.")
+    raise SystemExit(("Launchers exist only for macOS and Linux; on Windows "
+                     "create a shortcut to pythonw.exe -m meteorscan and "
+                     "choose the .ico made with --make-icon."))

@@ -51,7 +51,7 @@ class PolyphaseDecimator:
     def __init__(self, factor: int, taps_per_phase: int = 8,
                  cutoff: float = 0.4) -> None:
         if factor < 1:
-            raise ValueError("factor muss >= 1 sein")
+            raise ValueError("factor must be >= 1")
         self.factor = int(factor)
         self.taps_per_phase = int(taps_per_phase)
         if self.factor == 1:

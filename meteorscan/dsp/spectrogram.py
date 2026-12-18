@@ -21,7 +21,7 @@ class Spectrograph:
     def __init__(self, sample_rate: float, nfft: int, hop: int,
                  display_bw: float | None = None) -> None:
         if hop > nfft:
-            raise ValueError("hop darf nicht groesser als nfft sein")
+            raise ValueError("hop must not be larger than nfft")
         self.sample_rate = float(sample_rate)
         self.nfft = int(nfft)
         self.hop = int(hop)

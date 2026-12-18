@@ -465,7 +465,7 @@ def test_archive_conflict() -> bool:
                      "das hier gaebe sich nie")
         ok &= _check("Die Meldung nennt den Grund und den Ausweg",
                      "signal_freq" in fremd.last_error
-                     and "eigenes" in fremd.last_error,
+                     and "its own" in fremd.last_error,
                      "Feld, beide Werte und der Hinweis auf getrennte "
                      "Verzeichnisse")
         ok &= _check("Der Beipackzettel bleibt der der echten Daten",
@@ -1215,10 +1215,10 @@ def test_daily() -> bool:
                                              alt=-4.0))
         heimatlos = _station_block(StationConfig(name="A", alt=40.0))
         ok &= _check("Die Hoehe steht in der Koordinatenzeile",
-                     "6.79°O · 40 m" in mit,
+                     "6.79°E · 40 m" in mit,
                      mit.split("<br>")[-1])
         ok &= _check("Ohne Eintrag entfaellt sie",
-                     "m" not in ohne.split("<br>")[-1] and "6.79°O" in ohne,
+                     "m" not in ohne.split("<br>")[-1] and "6.79°E" in ohne,
                      "die Vorgabe None erzeugt kein '0 m'")
         ok &= _check("Meereshoehe und darunter bleiben erhalten",
                      "· 0 m" in null and "· -4 m" in unter,
@@ -1278,7 +1278,7 @@ def test_daily() -> bool:
         ok &= _check("Metadaten stehen nur in der Aufnahme",
                      gallery.count('class="facts"') == shots
                      and "143.0500 MHz" in gallery
-                     and "Sprung 1024" in gallery,
+                     and "hop 1024" in gallery,
                      "Sendefrequenz und FFT aus meta.json")
         ok &= _check("Grossansicht blaettert",
                      "lb-prev" in text and "lb-next" in text
@@ -1763,11 +1763,11 @@ def test_beacon() -> bool:
         alt = kopf(beacon="GRAVES", signal_freq=143_050_000.0)
         neu = kopf(beacon="BRAMS", signal_freq=49_970_000.0)
         ok &= _check("Der Berichtskopf nennt die eingestellte Bake",
-                     "GRAVES 143,050 MHz" in alt
-                     and "BRAMS 49,970 MHz" in neu,
+                     "GRAVES 143.050 MHz" in alt
+                     and "BRAMS 49.970 MHz" in neu,
                      neu)
         ok &= _check("Der bisherige Kopf bleibt Zeichen fuer Zeichen gleich",
-                     alt.endswith("GRAVES 143,050 MHz"),
+                     alt.endswith("GRAVES 143.050 MHz"),
                      "vorhandene Berichte sehen beim Neuerzeugen gleich aus")
         # Ohne Angabe wird kein Name erfunden - dann steht dort nur das Datum.
         leer = kopf(beacon="", signal_freq=0.0,
@@ -1779,7 +1779,7 @@ def test_beacon() -> bool:
         aus_cfg = kopf(station=StationConfig(beacon="BRAMS"),
                        signal_freq=49_970_000.0)
         ok &= _check("Er darf auch aus [station] kommen",
-                     "BRAMS 49,970 MHz" in aus_cfg, aus_cfg)
+                     "BRAMS 49.970 MHz" in aus_cfg, aus_cfg)
 
         # Die Bake steht auch je Ereignis in der Datenbank - sonst waeren
         # zwei Baken in einer Datei nicht auseinanderzuhalten.
@@ -1829,14 +1829,14 @@ def test_beacon() -> bool:
                      f"{len(alt_bericht.rows)} Ereignis gelesen, Bake "
                      "unbekannt statt geraten")
         ok &= _check("Dann greift wieder die Konfiguration",
-                     "GRAVES 143,050 MHz" in kopf(
+                     "GRAVES 143.050 MHz" in kopf(
                          station=StationConfig(beacon="GRAVES"),
                          signal_freq=143_050_000.0),
                      "was nicht in den Daten steht, kommt aus [station]")
 
         starter = make_desktop_entry(
             root / "x.desktop", python="/usr/bin/python3",
-            comment="Meteor-Scatter-Empfang: BRAMS 49,970 MHz")
+            comment="Meteor-Scatter-Empfang: BRAMS 49.970 MHz")
         zeile = next(z for z in starter.read_text().splitlines()
                      if z.startswith("Comment="))
         ok &= _check("Der Linux-Starter behauptet nichts Falsches mehr",
@@ -1881,10 +1881,10 @@ def test_beacon_column() -> bool:
         rein = db_mit(root / "rein.db", [("GRAVES", 18.0), ("GRAVES", 15.0)])
         ok = _check("Eine Bake in den Daten steht im Kopf",
                     rein.beacons == ["GRAVES"]
-                    and "GRAVES 143,050 MHz" in kopf(
+                    and "GRAVES 143.050 MHz" in kopf(
                         rein, station=StationConfig(beacon="GRAVES"),
                         signal_freq=143_050_000.0),
-                    "GRAVES 143,050 MHz")
+                    "GRAVES 143.050 MHz")
 
         # Der Fall, der ohne die Spalte unsichtbar war.
         misch = db_mit(root / "misch.db",
@@ -1904,8 +1904,8 @@ def test_beacon_column() -> bool:
         import re
         html_misch = (root / "k.html").read_text(encoding="utf-8")
         ok &= _check("Und der Bericht sagt, dass er zusammenzaehlt",
-                     "Dieser Tag enthält Ereignisse von" in html_misch
-                     and "BRAMS und GRAVES" in html_misch,
+                     "This day contains events from" in html_misch
+                     and "BRAMS and GRAVES" in html_misch,
                      "Rate und Tagesverlauf sind dann keine Aussage "
                      "ueber eine einzelne Bake")
 
@@ -2037,7 +2037,7 @@ def test_theme() -> bool:
                           audio=False, theme=modus)
             text = datei.read_text(encoding="utf-8")
             zahl[modus] = len(re.findall(
-                r'<img[^>]*alt="(?:Stundenverlauf|Dauer gegen SNR)"', text))
+                r'<img[^>]*alt="(?:Hourly counts|Duration against SNR)"', text))
         ok &= _check("Bei auto steckt jedes Diagramm doppelt drin",
                      zahl["dark"] == zahl["light"] == 2 and zahl["auto"] == 4,
                      f"dark {zahl['dark']}, light {zahl['light']}, "
@@ -2402,7 +2402,7 @@ def test_icon() -> bool:
         ganz, c_ganz = _lauf(lat=51.23, lon=6.79)
         leer, c_leer = _lauf()
         ok &= _check("Eine halbe Koordinate wird gemeldet",
-                     "lon fehlt" in nur_lat and "lat fehlt" in nur_lon,
+                     "lon is missing" in nur_lat and "lat is missing" in nur_lon,
                      "in beide Richtungen, mit Angabe, welche fehlt")
         ok &= _check("Vollstaendig und ganz leer melden nichts",
                      not ganz.strip() and not leer.strip(),
@@ -3037,18 +3037,18 @@ def test_web() -> bool:
                          b"#5</span>" not in page and b"#1</span>" in page,
                          "Meteor von vor 30 h nur unter Tage")
             ok &= _check("Aussortiertes steht nicht in der Galerie",
-                         b"Flugzeug" not in page
+                         b"Aircraft" not in page
                          and all(e["kind"] != "aircraft"
                                  for e in station.events()),
                          "dieselbe Auswahl wie im Tagesbericht")
             code, _, page = get(f"/tag/{day}")
             # Die Kachel "Aussortiert" oben nennt das Flugzeug zu Recht;
             # geprueft wird nur der Abschnitt zwischen den Ueberschriften.
-            gallery, _, rest = (page.partition(b"<h2>Meteore</h2>")[2]
-                                .partition(b"<h2>Aussortiert</h2>"))
+            gallery, _, rest = (page.partition(b"<h2>Meteors</h2>")[2]
+                                .partition(b"<h2>Rejected</h2>"))
             ok &= _check("Tagesansicht trennt Meteore und Aussortiertes",
-                         code == 200 and b"Flugzeug" not in gallery
-                         and b"Flugzeug" in rest,
+                         code == 200 and b"Aircraft" not in gallery
+                         and b"Aircraft" in rest,
                          "Flugzeug nur in der Tabelle darunter")
             tage = station.days()
             ok &= _check("Tagesliste zaehlt Meteore und Aussortiertes getrennt",
@@ -3107,8 +3107,9 @@ def test_web() -> bool:
                          and b"verlauf.png" in page
                          and b"colorgramm.png" in page
                          and b"tage.png" in page, f"HTTP {code}")
-            r = station_pages_charts(server).range(
-                date.fromisoformat(von), date.fromisoformat(day))
+            from .web.stats import Window
+            r = station_pages_charts(server).range(Window(
+                date.fromisoformat(von), date.fromisoformat(day)))
             want = sum(1 for t, k, _ in rows
                        if k != "aircraft" and t.date().isoformat() >= von)
             ok &= _check("Statistik zaehlt nur Meteore",
@@ -3142,11 +3143,11 @@ def test_web() -> bool:
             # ein Satz statt eines kaputten Rahmens.
             code, _, _ = get("/statistik/rauschen.png" + q)
             ok &= _check("Ohne Rauschreihe kein Rauschbild",
-                         code == 404 and b"keine Rauschreihe" in page,
+                         code == 404 and b"No noise series" in page,
                          f"HTTP {code}")
             # Aussortiert: leere Tabelle, gefuellte Tabelle, keine Tabelle
             ok &= _check("Ohne Aussortiertes ein Satz",
-                         b"wurde nichts" in page
+                         b"Nothing was rejected" in page
                          and get("/statistik/verworfen.png" + q)[0] == 404)
             db = sqlite3.connect(events / "events.db")
             stamp = now - timedelta(hours=1)
@@ -3163,7 +3164,7 @@ def test_web() -> bool:
             c_img, _, img_ = get("/statistik/verworfen.png" + q)
             c_csv, _, csv_ = get("/statistik/verworfen.csv" + q)
             ok &= _check("Aussortiertes mit Diagramm und CSV",
-                         b"1 aussortiert" in page2 and c_img == 200
+                         b"1 rejected" in page2 and c_img == 200
                          and img_[:4] == b"\x89PNG"
                          and len(csv_.decode().splitlines()) == 2,
                          f"HTTP {c_img}, {c_csv}")
@@ -3177,21 +3178,20 @@ def test_web() -> bool:
             db.close()
             _, _, page3 = get("/statistik" + q)
             ok &= _check("Alter Scanner ohne Tabelle: Hinweis statt Fehler",
-                         b"beim n&auml;chsten Start" in page3)
+                         b"at its next start" in page3)
 
             # Jahresvergleich: mit nur einem Jahr ein Satz statt eines
             # Diagramms mit einer Linie; mit zweien ein echtes Bild.
             code, _, _ = get("/statistik/jahre.png" + q)
             ok &= _check("Jahresvergleich wartet aufs zweite Jahr",
-                         code == 404 and b"bisher nur aus" in page,
+                         code == 404 and b"is so far available from" in page,
                          f"HTTP {code}")
             from .web.stats import chart_years, shift_year
             charts = station_pages_charts(server)
-            w = [(2025, charts.range(date.fromisoformat(von),
-                                     date.fromisoformat(day))),
-                 (2026, charts.range(date.fromisoformat(von),
-                                     date.fromisoformat(day)))]
+            win = Window(date.fromisoformat(von), date.fromisoformat(day))
+            w = [(2025, charts.range(win)), (2026, charts.range(win))]
             img = chart_years(w, charts.theme, "viridis", "Test")
+            from .web.stats import events
             ok &= _check("Jahresvergleich zeichnet mehrere Jahre",
                          img[:4] == b"\x89PNG"
                          and shift_year(date(2024, 2, 29), 2025)
@@ -3207,7 +3207,7 @@ def test_web() -> bool:
                          code == 200 and len(rows_) == tage + 2
                          and f'RMOB{m_:02d}{y_:04d}.TXT' in
                          head.get("Content-Disposition", "")
-                         and b"RMOB-Monatsdatei" in page,
+                         and b"RMOB monthly file" in page,
                          f"{tage} Tage plus Kopf und Summe")
             code, _, _ = get("/statistik/rmob.txt?monat=2026-13")
             ok &= _check("Unsinniger Monat wird abgewiesen", code == 404)
@@ -3216,18 +3216,72 @@ def test_web() -> bool:
             ok &= _check("Statistik liefert nur ihre Diagramme",
                          code == 404 and code2 == 404, f"{code}, {code2}")
             from .web.server import MAX_DAYS, stats_range
-            a, b, n = stats_range({"von": ["2026-12-10"],
-                                   "bis": ["2026-12-01"]}, station)
-            c, d, m = stats_range({"von": ["2020-01-01"],
-                                   "bis": ["2026-12-01"]}, station)
-            e, f, k = stats_range({"von": ["quatsch"]}, station)
+            def span_of(**kw):
+                w, n = stats_range({k: [v] for k, v in kw.items()})
+                return w.first, w.last, n
+
+            a, b, n = span_of(von="2026-12-10", bis="2026-12-01")
+            c, d, m = span_of(von="2020-01-01", bis="2026-12-01")
+            e, f, k = span_of(von="quatsch")
+
+            # Uhrzeit: volle Stunden, Nacht ueber Mitternacht, und was
+            # nicht aufgeht, wird mit Hinweis zurechtgerueckt.
+            def hours_of(**kw):
+                w, n = stats_range({k: [v] for k, v in kw.items()})
+                return (f"{w.start:%d.%H}-{w.end:%d.%H}", w.hours, bool(n))
+
+            D = dict(von="2026-12-13", bis="2026-12-14")
+            E = dict(von="2026-12-13", bis="2026-12-13")
+            got = [hours_of(**D), hours_of(**D, vonh="18", bish="6"),
+                   hours_of(**D, vonh="24", bish="24"),
+                   hours_of(**D, vonh="3", bish="0"),
+                   hours_of(**E, vonh="18", bish="6"),
+                   hours_of(**E, vonh="7", bish="7"),
+                   hours_of(**D, vonh="99"),
+                   hours_of(von="2026-12-14", bis="2026-12-13",
+                            vonh="6", bish="18")]
+            want = [("13.00-15.00", 48, False), ("13.18-14.06", 12, False),
+                    ("14.00-15.00", 24, False), ("13.03-14.00", 21, False),
+                    ("13.06-13.18", 12, True), ("13.07-13.08", 1, True),
+                    ("13.00-15.00", 48, True), ("13.18-14.06", 12, False)]
+            ok &= _check("Uhrzeit grenzt auf volle Stunden ein", got == want,
+                         "Nacht ueber Mitternacht, vertauscht, unlesbar"
+                         if got == want else f"{got}")
+            # Dieselben Meteore, einmal an der Stunde des juengsten
+            # getrennt: beide Haelften zusammen ergeben wieder alle.
+            full = charts.range(win)
+            i_, h_ = (int(v[-1]) for v in np.nonzero(full.total))
+            cut = win.first + timedelta(days=i_)
+            parts = [Window(cut, win.last, h_, 24)]
+            if i_ or h_:
+                parts.append(Window(win.first, cut, 0, h_) if h_ else
+                             Window(win.first, cut - timedelta(days=1)))
+            n_r = [int(charts.range(p).total.sum()) for p in parts]
+            n_e = [len(events(charts.db_path, p)["utc"]) for p in parts]
+            qh = "?" + parts[0].query
+            code, _, pageh = get("/statistik" + qh)
+            _, head, data = get("/statistik/stunden.csv" + qh)
+            pics = [get(f"/statistik/{c}.png" + qh)[2][:4] for c in
+                    ("verlauf", "tage", "colorgramm", "verteilung",
+                     "zeitreihe")]
+            ok &= _check("Uhrzeit gilt fuer Zahlen, Diagramme und CSV",
+                         code == 200 and n_r == n_e
+                         and sum(n_r) == int(full.total.sum())
+                         and 0 < n_r[0]
+                         and len(data.decode().strip().splitlines())
+                         == parts[0].hours + 1
+                         and set(pics) == {b"\x89PNG"}
+                         and b'name="vonh"' in pageh
+                         and parts[0].query.replace("&", "&amp;").encode()
+                         in pageh,
+                         f"{n_r} von {int(full.total.sum())} Meteoren")
             ok &= _check("Zeitraum wird zurechtgerueckt",
                          (a, b) == (date(2026, 12, 1), date(2026, 12, 10))
                          and (d - c).days + 1 == MAX_DAYS and m
                          and k and (f - e).days == 6,
                          "vertauscht, zu lang, unlesbar")
             ok &= _check("Unsinniger Tag wird nicht ausgefuehrt",
-                         job.start("; rm -rf /") == "ungueltiger Tag")
+                         job.start("; rm -rf /") == "invalid day")
         finally:
             server.shutdown()
             server.server_close()
@@ -3285,7 +3339,73 @@ def test_sim_paths() -> bool:
     return ok
 
 
+def test_restart_marks() -> bool:
+    """The web page recognizes restarts by the words the pipeline prints."""
+    from pathlib import Path
+
+    from .web.server import RESTART_MARKS
+
+    source = Path(__file__).with_name("dsp") / "pipeline.py"
+    return _check("Web page knows the wording of a source restart",
+                  RESTART_MARKS[0] in source.read_text(encoding="utf-8"),
+                  RESTART_MARKS[0])
+
+
+def test_language() -> bool:
+    """Every text has a German entry with the same fields, and none is stale."""
+    import ast
+    import re
+    from pathlib import Path
+
+    from . import i18n
+    from .locales.de import TEXTS
+    from .report.daily import KIND_LABELS, kind_label
+
+    def fields(text: str) -> set:
+        return set(re.findall(r"\{(\w+)", text))
+
+    used = set(KIND_LABELS.values())
+    root = Path(__file__).resolve().parent
+    for path in root.rglob("*.py"):
+        if path.name in ("selftest.py", "i18n.py"):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == "tr" and node.args
+                    and isinstance(node.args[0], ast.Constant)):
+                used.add(node.args[0].value)
+    missing = sorted(used - TEXTS.keys())
+    stale = sorted(TEXTS.keys() - used)
+    wrong = sorted(k for k in used & TEXTS.keys()
+                   if fields(k) != fields(TEXTS[k]))
+    ok = _check("German catalogue is complete",
+                not missing and not stale and not wrong,
+                f"{len(used)} texts" if not (missing or stale or wrong)
+                else f"missing {missing[:3]}, stale {stale[:3]}, "
+                     f"fields {wrong[:3]}")
+    before = i18n.language()
+    try:
+        i18n.set_language("de")
+        german = kind_label("aircraft"), i18n.decimal("1.5")
+        i18n.set_language("en")
+        english = kind_label("aircraft"), i18n.decimal("1.5")
+        try:
+            i18n.set_language("xx")
+            refused = False
+        except ValueError:
+            refused = i18n.language() == "en"
+    finally:
+        i18n.set_language(before)
+    ok &= _check("Language switches, unknown ones are refused",
+                 german == ("Flugzeug", "1,5")
+                 and english == ("Aircraft", "1.5") and refused)
+    return ok
+
+
 def run(seconds: float = 6.0) -> int:
+    # The expected texts are English, whatever the configuration says.
+    from .i18n import set_language
+    set_language("en")
     print("Selbsttest Signalkette")
     results = [test_decimator_block_invariance(),
                test_ddc_frequency(),
@@ -3319,6 +3439,8 @@ def run(seconds: float = 6.0) -> int:
                test_adsb_matcher(),
                test_calibration(),
                test_web(),
+               test_language(),
+               test_restart_marks(),
                test_sim_paths()]
     ok = all(results)
     print("Ergebnis:", "alles gruen" if ok else "FEHLER")

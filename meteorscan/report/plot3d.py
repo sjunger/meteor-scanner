@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..i18n import tr
 from ..archive.reader import ArchiveReader, find_archives
 
 #: Blickwinkel (Hoehe, Drehung) in Grad.  Steil genug, dass die Struktur
@@ -145,7 +146,8 @@ def window(target: str | Path, t_center: float, span: float,
                 block, freqs = block[:, keep], freqs[keep]
         return times, block, freqs
     raise LookupError(
-        f"Kein Archiv deckt {datetime.fromtimestamp(t_center, tz=timezone.utc)} ab")
+        ("No archive covers "
+        f"{datetime.fromtimestamp(t_center, tz=timezone.utc)}"))
 
 
 def noise_floor(target: str | Path, t_center: float, bw: float | None = None,
@@ -261,8 +263,8 @@ def figure(times: np.ndarray, power: np.ndarray, freqs: np.ndarray,
         axis.set_major_locator(
             MaxNLocator(nbins=nbins, steps=[1, 2, 2.5, 5, 10],
                         integer=integer))
-    ax.set_xlabel("Ablage / Hz", labelpad=12)
-    ax.set_ylabel("Zeit / s", labelpad=12)
+    ax.set_xlabel(tr("Offset / Hz"), labelpad=12)
+    ax.set_ylabel(tr("Time / s"), labelpad=12)
     ax.set_zlabel("SNR / dB", labelpad=6)
     ax.view_init(elev=view[0], azim=view[1])
     # Die Flaeche gross ziehen.  Eine 3D-Achse haelt von sich aus reichlich

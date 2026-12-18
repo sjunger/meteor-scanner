@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..i18n import tr
 from ..report.counts import METEOR_KINDS, HourlyCounts
 
 #: Laengster Zeitraum, den die Seite rechnet.  Ein Jahr Colorgramm sind
@@ -44,16 +45,98 @@ REJECTED_KINDS = ("aircraft", "carrier", "noise")
 MAX_COMPARE = 366
 
 
+@dataclass(frozen=True)
+class Window:
+    """Zeitfenster von einer vollen Stunde bis zu einer anderen, in UTC.
+
+    ``h0`` ist die Stunde, mit der der erste Tag beginnt, ``h1`` die, vor
+    der der letzte endet: 24 heisst bis Mitternacht.  Feiner als Stunden
+    geht es nicht, denn Zaehlung und Messzeit liegen je Stunde vor.
+    """
+    first: date
+    last: date
+    h0: int = 0
+    h1: int = 24
+
+    @property
+    def start(self) -> datetime:
+        return (datetime.combine(self.first, datetime.min.time(),
+                                 timezone.utc) + timedelta(hours=self.h0))
+
+    @property
+    def end(self) -> datetime:
+        return (datetime.combine(self.last, datetime.min.time(),
+                                 timezone.utc) + timedelta(hours=self.h1))
+
+    @property
+    def whole_days(self) -> bool:
+        return self.h0 == 0 and self.h1 == 24
+
+    @property
+    def days(self) -> int:
+        return (self.last - self.first).days + 1
+
+    @property
+    def hours(self) -> int:
+        return self.days * 24 - self.h0 - (24 - self.h1)
+
+    @property
+    def utc(self) -> tuple[str, str]:
+        """Grenzen fuer den Textvergleich mit der Spalte ``utc``."""
+        return (f"{self.start:%Y-%m-%dT%H}", f"{self.end:%Y-%m-%dT%H}")
+
+    @property
+    def mask(self) -> np.ndarray:
+        """Tage x 24: welche Stunden im Fenster liegen."""
+        out = np.zeros(self.days * 24, dtype=bool)
+        out[self.h0:self.h0 + self.hours] = True
+        return out.reshape(-1, 24)
+
+    @property
+    def query(self) -> str:
+        q = f"von={self.first.isoformat()}&bis={self.last.isoformat()}"
+        return q if self.whole_days else f"{q}&vonh={self.h0}&bish={self.h1}"
+
+    @property
+    def stem(self) -> str:
+        """Zeitraum im Dateinamen."""
+        a, b = self.first.isoformat(), self.last.isoformat()
+        return (f"{a}_{b}" if self.whole_days
+                else f"{a}T{self.h0:02d}_{b}T{self.h1:02d}")
+
+    def label(self, fmt: str = "") -> str:
+        fmt = fmt or tr("%Y-%m-%d")
+        a, b = self.first.strftime(fmt), self.last.strftime(fmt)
+        if self.whole_days:
+            return a if a == b else f"{a} – {b}"
+        if a == b:
+            return f"{a}, {self.h0:02d}:00 – {self.h1:02d}:00"
+        return f"{a} {self.h0:02d}:00 – {b} {self.h1:02d}:00"
+
+    def in_year(self, year: int) -> "Window":
+        """Dasselbe Fenster, so verschoben, dass es in ``year`` endet."""
+        delta = year - self.last.year
+        return Window(shift_year(self.first, self.first.year + delta),
+                      shift_year(self.last, year), self.h0, self.h1)
+
+
 @dataclass
 class Range:
     """Zaehlungen je Tag x Stunde, getrennt nach Klasse, plus Messzeit."""
-    first: date
-    last: date
+    window: Window
     days: list[date]
     #: Klasse -> Matrix (Tage x 24)
     per_kind: dict[str, np.ndarray]
     #: Anteil je Tag und Stunde, der aufgezeichnet wurde, 0 bis 1
     coverage: np.ndarray
+
+    @property
+    def first(self) -> date:
+        return self.window.first
+
+    @property
+    def last(self) -> date:
+        return self.window.last
 
     @property
     def total(self) -> np.ndarray:
@@ -88,8 +171,11 @@ class Range:
                  + ";meteore;messzeit_anteil;rate_je_stunde"]
         rate = self.rate()
         total = self.total
+        inside = self.window.mask
         for i, day in enumerate(self.days):
             for hour in range(24):
+                if not inside[i, hour]:
+                    continue
                 r = rate[i, hour]
                 lines.append(
                     f"{day.isoformat()};{hour:02d};"
@@ -143,7 +229,8 @@ class Coverage:
         return out
 
 
-def load(db_path: Path, coverage: Coverage, first: date, last: date) -> Range:
+def load(db_path: Path, coverage: Coverage, window: Window) -> Range:
+    first, last = window.first, window.last
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
     index = {d: i for i, d in enumerate(days)}
     per_kind = {k: np.zeros((len(days), 24), dtype=int) for k in METEOR_KINDS}
@@ -154,8 +241,7 @@ def load(db_path: Path, coverage: Coverage, first: date, last: date) -> Range:
             "SELECT substr(utc, 1, 10), CAST(substr(utc, 12, 2) AS INTEGER),"
             f" kind, COUNT(*) FROM events WHERE kind IN ({marks})"
             " AND utc >= ? AND utc < ? GROUP BY 1, 2, 3",
-            (*METEOR_KINDS, first.isoformat(),
-             (last + timedelta(days=1)).isoformat())).fetchall()
+            (*METEOR_KINDS, *window.utc)).fetchall()
     finally:
         db.close()
     for day, hour, kind, n in rows:
@@ -168,15 +254,16 @@ def load(db_path: Path, coverage: Coverage, first: date, last: date) -> Range:
     for i, day in enumerate(days):
         for hour in range(24):
             cov[i, hour] = table.get((day, hour), 0.0)
+    cov[~window.mask] = 0.0
     # Ein Ereignis beweist Empfang, auch wenn das Archiv fehlt (aeltere
     # Laeufe ohne Archiv, geloeschte Stunden).  Dann wenigstens die Stunde
     # als beobachtet fuehren, statt Meteore auf grauem Grund zu zeigen.
     total = sum(per_kind.values())
     cov[(total > 0) & (cov < MIN_COVERAGE)] = 1.0
-    return Range(first, last, days, per_kind, cov)
+    return Range(window, days, per_kind, cov)
 
 
-def events(db_path: Path, first: date, last: date) -> dict:
+def events(db_path: Path, window: Window) -> dict:
     """Kennwerte aller Meteore im Zeitraum, je Spalte ein Feld."""
     marks = ",".join("?" * len(METEOR_KINDS))
     db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
@@ -186,8 +273,7 @@ def events(db_path: Path, first: date, last: date) -> dict:
             " doppler_slope, bandwidth_hz, id, path FROM events"
             f" WHERE kind IN ({marks}) AND utc >= ? AND utc < ?"
             " ORDER BY utc",
-            (*METEOR_KINDS, first.isoformat(),
-             (last + timedelta(days=1)).isoformat())).fetchall()
+            (*METEOR_KINDS, *window.utc)).fetchall()
     finally:
         db.close()
     cols = list(zip(*rows)) if rows else [()] * 9
@@ -200,7 +286,7 @@ def events(db_path: Path, first: date, last: date) -> dict:
             "id": list(cols[7]), "path": list(cols[8])}
 
 
-def rejected(db_path: Path, first: date, last: date) -> dict | None:
+def rejected(db_path: Path, window: Window) -> dict | None:
     """Aussortiertes im Zeitraum; ``None``, solange es die Tabelle nicht gibt.
 
     Die Tabelle legt erst ein Scanner mit neuem Stand an - bis zu dessen
@@ -216,8 +302,7 @@ def rejected(db_path: Path, first: date, last: date) -> dict | None:
             "SELECT utc, kind, peak_snr_db, duration, peak_freq,"
             " doppler_slope, bandwidth_hz, grund, aircraft FROM verworfen"
             " WHERE utc >= ? AND utc < ? ORDER BY utc",
-            (first.isoformat(), (last + timedelta(days=1)).isoformat())
-        ).fetchall()
+            window.utc).fetchall()
         since = db.execute("SELECT min(utc) FROM verworfen").fetchone()[0]
     finally:
         db.close()
@@ -264,7 +349,7 @@ def events_csv(ev: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def noise_series(db_path: Path, first: date, last: date):
+def noise_series(db_path: Path, window: Window):
     """Noise-Floor-Reihe nur fuer den Zeitraum.
 
     Nicht ueber ``report.noise.load``: das liest die ganze Tabelle, und die
@@ -272,8 +357,6 @@ def noise_series(db_path: Path, first: date, last: date):
     """
     from ..report.noise import COLUMNS, NoiseSeries
 
-    start = datetime.combine(first, datetime.min.time(), timezone.utc)
-    end = start + timedelta(days=(last - first).days + 1)
     db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
     try:
         have = {row[1] for row in db.execute("PRAGMA table_info(noise)")}
@@ -282,7 +365,8 @@ def noise_series(db_path: Path, first: date, last: date):
         select = ", ".join(c if c in have else f"NULL AS {c}" for c in COLUMNS)
         rows = db.execute(f"SELECT {select} FROM noise WHERE t >= ? AND t < ?"
                           " ORDER BY t",
-                          (start.timestamp(), end.timestamp())).fetchall()
+                          (window.start.timestamp(),
+                           window.end.timestamp())).fetchall()
     finally:
         db.close()
     if not rows:
@@ -295,6 +379,20 @@ def noise_series(db_path: Path, first: date, last: date):
 # -- Diagramme ---------------------------------------------------------------
 
 _draw = threading.Lock()
+
+
+#: Fuellfarbe der Underdense in den Statistik-Diagrammen.  Die Klassenfarbe
+#: des Berichts ist fast weiss (hell: fast schwarz) - fuer Schrift und
+#: kleine Kreise richtig, als grosse Balkenflaeche blendet sie und drueckt
+#: die Overdense darueber weg.  Beide Toene halten 4,5:1 auf ihrem Grund.
+UNDERDENSE_FILL = {True: "#6f8fbd", False: "#4a6da0"}
+
+
+def kind_color(theme, kind: str) -> str:
+    """Farbe einer Klasse in den Statistik-Diagrammen."""
+    if kind == "underdense":
+        return UNDERDENSE_FILL[theme.dark]
+    return theme.kinds.get(kind, theme.text)
 
 
 def _figure(width: float, height: float, theme):
@@ -332,15 +430,31 @@ def _save(fig) -> bytes:
 
 
 def _span(r: Range) -> str:
-    if r.first == r.last:
-        return r.first.strftime("%d.%m.%Y")
-    return f"{r.first:%d.%m.%Y} – {r.last:%d.%m.%Y}"
+    return r.window.label()
+
+
+def _shade_gaps(ax, r: Range, theme) -> None:
+    """Nicht beobachtete Stunden als graue Flaechen.
+
+    Zusammenhaengende Stuecke als ein Band, sonst zerfaellt eine Woche
+    Pause in 168 Streifen.  Was noch in der Zukunft liegt, zaehlt nicht.
+    """
+    start = datetime.combine(r.first, datetime.min.time(), timezone.utc)
+    now = datetime.now(timezone.utc)
+    gap = ~r.observed.reshape(-1) & r.window.mask.reshape(-1)
+    gap &= np.array([start + timedelta(hours=h) < now
+                     for h in range(len(gap))])
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], gap, [0]])))
+    for n, (i, j) in enumerate(zip(edges[::2], edges[1::2])):
+        ax.axvspan(start + timedelta(hours=int(i)),
+                   start + timedelta(hours=int(j)),
+                   color="#ffffff10" if theme.dark else "#0000000d",
+                   linewidth=0, label=tr("not observed") if not n else None)
 
 
 def chart_timeline(r: Range, theme) -> bytes:
     """Linearer Verlauf: jede Stunde ein Balken, gestapelt nach Klasse."""
-    from matplotlib.dates import AutoDateLocator, DateFormatter
-    from ..report.daily import KIND_LABELS
+    from ..report.daily import kind_label
 
     fig = _figure(10.0, 4.0, theme)
     ax = fig.add_subplot()
@@ -349,57 +463,33 @@ def chart_timeline(r: Range, theme) -> bytes:
     hours = [start + timedelta(hours=h) for h in range(len(r.days) * 24)]
     x = hours
     width = 1.0 / 24.0
+    # Eine feine Fuge trennt die Stunden - ueber viele Tage waere sie
+    # breiter als der Balken und frisst ihn auf.
+    edge = 0.5 if len(r.days) <= 7 else 0.0
     bottom = np.zeros(len(hours))
     for kind in METEOR_KINDS:
         values = r.per_kind[kind].reshape(-1).astype(float)
         if not values.any():
             continue
         ax.bar(x, values, bottom=bottom, width=width, align="edge",
-               linewidth=0, color=theme.kinds.get(kind, theme.text),
-               label=KIND_LABELS.get(kind, kind))
+               linewidth=edge, edgecolor=theme.bg,
+               facecolor=kind_color(theme, kind),
+               label=kind_label(kind))
         bottom += values
 
-    # Was noch in der Zukunft liegt, ist nicht "nicht beobachtet", sondern
-    # noch nicht da - die Achse endet darum bei jetzt.
-    now = datetime.now(timezone.utc)
-    future = np.array([h >= now for h in hours])
-    end = hours[-1] + timedelta(hours=1)
-    if future.any():
-        end = max(now, hours[0] + timedelta(hours=1))
-
-    # Nicht beobachtete Stunden als graue Flaechen - zusammenhaengende
-    # Stuecke als ein Band, sonst zerfaellt eine Woche Pause in 168 Streifen.
-    gap = ~r.observed.reshape(-1) & ~future
-    shade = "#ffffff10" if theme.dark else "#0000000d"
-    i = 0
-    labelled = False
-    while i < len(gap):
-        if gap[i]:
-            j = i
-            while j < len(gap) and gap[j]:
-                j += 1
-            ax.axvspan(hours[i], hours[j - 1] + timedelta(hours=1),
-                       color=shade, linewidth=0,
-                       label=None if labelled else "nicht beobachtet")
-            labelled = True
-            i = j
-        else:
-            i += 1
-
-    ax.set_xlim(hours[0], end)
+    _shade_gaps(ax, r, theme)
     ax.set_ylim(0, max(1.0, float(bottom.max()) * 1.12))
-    ax.set_ylabel("Meteore je Stunde")
-    locator = AutoDateLocator(minticks=4, maxticks=12)
-    ax.xaxis.set_major_locator(locator)
-    ax.xaxis.set_major_formatter(DateFormatter(
-        "%d.%m.\n%H:%M" if len(r.days) <= 3 else "%d.%m."))
+    ax.set_ylabel(tr("Meteors per hour"))
+    _time_axis(ax, r)
     ax.set_xlabel("UTC")
-    ax.set_title(f"Meteore je Stunde, {_span(r)} – {int(bottom.sum())} "
-                 f"Meteore in {r.hours_observed:.1f} h Messzeit",
+    ax.set_title(tr("Meteors per hour, {r} – {bottom} meteors in "
+                    "{hours_observed:.1f} h of observation", r=_span(r),
+                    bottom=int(bottom.sum()), hours_observed=r.hours_observed),
                  fontsize=10)
     if ax.get_legend_handles_labels()[0]:
         _legend(ax, theme, loc="upper left", ncols=4)
-    fig.subplots_adjust(left=0.07, right=0.985, top=0.9, bottom=0.17)
+    fig.subplots_adjust(left=0.07, right=0.97,
+                        top=0.9, bottom=0.17)
     return _save(fig)
 
 
@@ -433,36 +523,40 @@ def chart_overlay(r: Range, theme, colormap: str = "viridis") -> bytes:
     for k, i in enumerate(seen):
         ax.plot(x, rate[i], color=cmap(norm(k)), linewidth=1.1, alpha=0.85,
                 marker="o", markersize=2.5,
-                label=r.days[i].strftime("%d.%m.") if few else None)
+                label=r.days[i].strftime(tr("%d %b")) if few else None)
 
     with np.errstate(divide="ignore", invalid="ignore"):
         cov = np.where(r.observed, r.coverage, 0.0).sum(axis=0)
         cnt = np.where(r.observed, r.total, 0).sum(axis=0)
         mean = np.where(cov > 0, cnt / cov, np.nan)
-    if len(seen) > 1:
+    # Teilt sich keine Stunde zwei Tage (eine einzelne Nacht), waere das
+    # Mittel dieselbe Linie noch einmal und deckte die Tage nur zu.
+    averaged = bool((r.observed.sum(axis=0) > 1).any())
+    if averaged:
         ax.plot(x, mean, color=theme.accent, linewidth=2.8,
-                label="Mittel (auf Messzeit normiert)", zorder=5)
+                label=tr("Mean (normalized to observing time)"), zorder=5)
 
     ax.set_xlim(0, 24)
     ax.set_xticks(np.arange(0, 25, 2))
     top = np.nanmax(rate) if np.isfinite(rate).any() else 1.0
     ax.set_ylim(0, max(1.0, float(top)) * 1.12)
-    ax.set_xlabel("Stunde (UTC)")
-    ax.set_ylabel("Meteore je Stunde (hochgerechnet)")
-    ax.set_title(f"Tagesgang, {len(seen)} Tage übereinander, {_span(r)}",
+    ax.set_xlabel(tr("Hour (UTC)"))
+    ax.set_ylabel(tr("Meteors per hour (scaled)"))
+    ax.set_title(tr("Diurnal curve, {seen} days overlaid, {r}", seen=len(seen),
+                    r=_span(r)),
                  fontsize=10)
     if few:
         if ax.get_legend_handles_labels()[0]:
             _legend(ax, theme, loc="upper left", ncols=6)
     else:
-        if len(seen) > 1:
+        if averaged:
             _legend(ax, theme, loc="upper left")
         bar = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), ax=ax,
                            pad=0.015, fraction=0.04)
         ticks = np.unique(np.linspace(0, len(seen) - 1,
                                       min(6, len(seen))).round())
         bar.set_ticks(ticks)
-        bar.set_ticklabels([r.days[seen[int(t)]].strftime("%d.%m.%y")
+        bar.set_ticklabels([r.days[seen[int(t)]].strftime(tr("%d %b %y"))
                             for t in ticks])
         bar.ax.tick_params(colors=theme.muted, labelsize=8)
         bar.outline.set_edgecolor(theme.line)
@@ -478,8 +572,13 @@ def chart_colorgram(r: Range, theme, colormap: str = "viridis") -> bytes:
     write(buf, r.counts(), colormap=colormap, fmt="png", dark=theme.dark,
           accent=theme.accent,
           row_height=0.28 if len(r.days) <= 31 else 0.16,
-          title=f"Colorgramm {_span(r)} – {int(r.total.sum())} Meteore")
+          title=tr("Colorgramme {r} – {total} meteors", r=_span(r),
+                   total=int(r.total.sum())))
     return buf.getvalue()
+
+
+#: Ab hier steht die Dauer im Histogramm gesammelt in einem Balken.
+DURATION_LIMIT = 2.5
 
 
 def chart_distributions(ev: dict, theme, span: str) -> bytes:
@@ -490,7 +589,7 @@ def chart_distributions(ev: dict, theme, span: str) -> bytes:
     sichtbar den Anteil der Overdense.
     """
     from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
-    from ..report.daily import KIND_LABELS
+    from ..report.daily import kind_label
 
     fig = _figure(10.0, 7.2, theme)
     axes = fig.subplots(2, 2)
@@ -498,19 +597,19 @@ def chart_distributions(ev: dict, theme, span: str) -> bytes:
     for ax in axes.flat:
         _style(ax, theme)
     kinds = [k for k in METEOR_KINDS if (ev["kind"] == k).any()]
-    colors = [theme.kinds.get(k, theme.text) for k in kinds]
-    labels = [KIND_LABELS.get(k, k) for k in kinds]
+    colors = [kind_color(theme, k) for k in kinds]
+    labels = [kind_label(k) for k in kinds]
     sel = [ev["kind"] == k for k in kinds]
 
-    def hist(ax, values, bins, xlabel):
+    def hist(ax, values, bins, xlabel, med=None):
         data = [values[m] for m in sel]
         if any(len(d) for d in data):
             ax.hist(data, bins=bins, stacked=True, color=colors,
-                    label=labels, linewidth=0)
+                    label=labels, linewidth=0.5, edgecolor=theme.bg)
         ax.set_xlabel(xlabel)
-        ax.set_ylabel("Meteore")
+        ax.set_ylabel(tr("Meteors"))
         if len(values):
-            med = float(np.median(values))
+            med = float(np.median(values)) if med is None else med
             ax.axvline(med, color=theme.accent, linewidth=1.2,
                        linestyle="--")
             ax.annotate(f"Median {med:.3g}", xy=(med, 1.0),
@@ -523,46 +622,53 @@ def chart_distributions(ev: dict, theme, span: str) -> bytes:
     lo = min(10.0, float(np.floor(snr.min()))) if len(snr) else 10.0
     hist(a_snr, snr, np.arange(lo, hi + 1.0, 1.0), "SNR (dB)")
 
+    # Die Dauer kommt in ganzen Spektrogrammzeilen (rund 0,085 s), darum
+    # ein Balken je Zeile, alle gleich breit auf linearer Achse.  Auf einer
+    # logarithmischen waeren die kurzen Klassen gezwungenermassen breiter
+    # als die langen und saehen nach mehr aus, als sie sind.  Der lange,
+    # duenne Auslaeufer steht gesammelt im letzten Balken.
     dur = np.maximum(ev["duration"], 0.02)
-    top = max(2.0, float(dur.max()) * 1.2) if len(dur) else 2.0
-    # Die Dauer kommt in ganzen Spektrogrammzeilen (rund 0,085 s).
-    # Logarithmische Klassen fielen unterhalb einer Sekunde mal auf zwei
-    # Zeilen, mal auf keine - das Histogramm saehe aus wie ein Kamm.  Bis
-    # 1 s darum eine Klasse je Zeile, darueber logarithmisch.
-    u = np.unique(np.round(dur, 4))
-    d = np.diff(u)
+    d = np.diff(np.unique(np.round(dur, 4)))
     d = d[d > 1e-3]
     step = float(d.min()) if len(d) else 0.0
-    if 0.02 < step < 0.5 and u[0] < 1.0:
-        n0 = max(1, int(round(u[0] / step)))
-        lin = (np.arange(n0, int(1.0 / step) + 1) - 0.5) * step
-        bins = np.concatenate([lin, np.geomspace(lin[-1], top, 14)[1:]])
-    else:
-        bins = np.geomspace(0.02, top, 30)
-    hist(a_dur, dur, bins, "Dauer (s)")
-    a_dur.set_xscale("log")
-    for ax in (a_dur, a_pop):
-        ax.xaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0)))
-        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
-        ax.xaxis.set_minor_formatter(NullFormatter())
+    if not 0.05 <= step <= 0.2:
+        step = 0.1
+    rows = int(round(DURATION_LIMIT / step))
+    edges = (np.arange(rows + 1) + 0.5) * step
+    over = edges[-1] + 2.5 * step          # Mitte des Sammelbalkens
+    bars = np.where(dur < edges[-1], np.maximum(dur, step), over)
+    edges = np.concatenate([edges, [over - step / 2, over + step / 2]])
+    med = float(np.median(dur)) if len(dur) else None
+    hist(a_dur, bars, edges, tr("Duration (s)"), med)
+    ticks = np.arange(0.0, DURATION_LIMIT, 0.5)
+    a_dur.set_xticks([*ticks, over])
+    a_dur.set_xticklabels([*(f"{t:g}" for t in ticks),
+                           tr("over {DURATION_LIMIT:g}",
+                              DURATION_LIMIT=DURATION_LIMIT)])
+    a_dur.set_xlim(0, over + 2 * step)
+
+    a_pop.set_xscale("log")      # vor den Marken, sonst setzt sie sie zurueck
+    a_pop.xaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0)))
+    a_pop.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    a_pop.xaxis.set_minor_formatter(NullFormatter())
 
     freq = ev["freq"]
     edge = max(100.0, float(np.ceil(np.abs(freq).max() / 50.0)) * 50.0) \
         if len(freq) else 500.0
-    hist(a_freq, freq, np.linspace(-edge, edge, 41), "Spitzenfrequenz (Hz, Doppler)")
+    hist(a_freq, freq, np.linspace(-edge, edge, 41), tr("Peak frequency (Hz, Doppler)"))
 
     for k, m, c, l in zip(kinds, sel, colors, labels):
         a_pop.scatter(dur[m], snr[m], s=14, facecolors="none",
                       linewidths=0.9, edgecolors=c, label=l, alpha=0.8)
-    a_pop.set_xscale("log")
-    a_pop.set_xlabel("Dauer (s)")
+    a_pop.set_xlabel(tr("Duration (s)"))
     a_pop.set_ylabel("SNR (dB)")
     a_pop.margins(x=0.08, y=0.1)
     a_pop.grid(color="#ffffff14" if theme.dark else "#00000014",
                linewidth=0.6)
     if kinds:
         _legend(a_snr, theme, loc="upper right")
-    fig.suptitle(f"Verteilungen, {span} – {len(snr)} Meteore", fontsize=10,
+    fig.suptitle(tr("Distributions, {span} – {snr} meteors", span=span,
+                    snr=len(snr)), fontsize=10,
                  color=theme.muted)
     fig.subplots_adjust(left=0.07, right=0.985, top=0.93, bottom=0.08,
                         hspace=0.32, wspace=0.18)
@@ -574,8 +680,8 @@ def chart_noise(series, theme, colormap: str, span: str) -> bytes:
     import matplotlib.pyplot as plt
     from ..report.noise import figure
 
-    fig = figure(series, title=f"Noise Floor, {span} – "
-                               f"{series.hours:.1f} h gemessen",
+    fig = figure(series, title=tr("Noise Floor, {span} – {hours:.1f} h "
+                                  "measured", span=span, hours=series.hours),
                  colormap=colormap, theme=theme)
     try:
         return _save(fig)
@@ -630,7 +736,9 @@ def chart_years(windows: list, theme, colormap: str, span: str) -> bytes:
         total = int(r.total.sum())
         ax.plot(x, y, color=color, linewidth=2.4 if k == years - 1 else 1.4,
                 marker="o", markersize=3,
-                label=f"{year} ({total} Meteore, {r.hours_observed:.0f} h)")
+                label=tr("{year} ({total} meteors, {hours_observed:.0f} h)",
+                         year=year, total=total,
+                         hours_observed=r.hours_observed))
         labels = r.days
     first = windows[-1][1]
     if hourly:
@@ -639,79 +747,146 @@ def chart_years(windows: list, theme, colormap: str, span: str) -> bytes:
         ticks = np.arange(0, n + 1, step)
         ax.set_xticks(ticks)
         ax.set_xticklabels([f"{t % 24:02d}" if t % 24 else
-                            (first.days[t // 24].strftime("%d.%m.")
+                            (first.days[t // 24].strftime(tr("%d %b"))
                              if t // 24 < len(first.days) else "24")
                             for t in ticks])
-        ax.set_xlabel("Stunde (UTC)")
-        ax.set_ylabel("Meteore je Stunde (hochgerechnet)")
-        ax.set_xlim(0, n)
+        ax.set_xlabel(tr("Hour (UTC)"))
+        ax.set_ylabel(tr("Meteors per hour (scaled)"))
+        ax.set_xlim(first.window.h0, first.window.h0 + first.window.hours)
     else:
         n = len(labels)
         every = max(1, int(np.ceil(n / 14)))
         ax.set_xticks(np.arange(0, n, every) + 0.5)
-        ax.set_xticklabels([d.strftime("%d.%m.") for d in labels[::every]])
-        ax.set_xlabel("Tag")
-        ax.set_ylabel("Meteore je Stunde Messzeit")
+        ax.set_xticklabels([d.strftime(tr("%d %b")) for d in labels[::every]])
+        ax.set_xlabel(tr("Day"))
+        ax.set_ylabel(tr("Meteors per hour of observation"))
         ax.set_xlim(0, n)
     ax.set_ylim(bottom=0)
-    ax.set_title(f"Jahresvergleich {span}", fontsize=10)
+    ax.set_title(tr("Year comparison {span}", span=span), fontsize=10)
     _legend(ax, theme, loc="upper left")
     fig.subplots_adjust(left=0.07, right=0.985, top=0.9, bottom=0.14)
     return _save(fig)
 
 
 def _time_axis(ax, r: Range) -> None:
-    from matplotlib.dates import AutoDateLocator, DateFormatter
+    """Zeitachse ueber das Fenster.
 
-    start = datetime.combine(r.first, datetime.min.time(), timezone.utc)
-    end = start + timedelta(days=len(r.days))
+    Was noch in der Zukunft liegt, ist nicht "nicht beobachtet", sondern
+    noch nicht da - die Achse endet darum bei jetzt.
+    """
+    from matplotlib.dates import (AutoDateLocator, DateFormatter, DayLocator,
+                                  HourLocator)
+    from matplotlib.ticker import NullFormatter
+
+    start, end = r.window.start, r.window.end
     now = datetime.now(timezone.utc)
     ax.set_xlim(start, min(end, max(now, start + timedelta(hours=1))))
+    if 3 < len(r.days) <= 16:
+        # Mitternacht traegt das Datum, 12 Uhr nur einen kuerzeren Strich.
+        # Ueber 16 Tage passt nicht mehr jedes Datum hin, und ein Strich am
+        # Mittag ohne den Tag daneben saehe selbst wie ein Tageswechsel aus.
+        ax.xaxis.set_major_locator(DayLocator())
+        ax.xaxis.set_major_formatter(DateFormatter(tr("%d %b")))
+        ax.xaxis.set_minor_locator(HourLocator(byhour=12))
+        ax.xaxis.set_minor_formatter(NullFormatter())
+        ink = ax.xaxis.label.get_color()
+        ax.tick_params(axis="x", which="major", length=9, width=1.6,
+                       color=ink)
+        ax.tick_params(axis="x", which="minor", length=6, width=1.3,
+                       color=ink)
+        return
     ax.xaxis.set_major_locator(AutoDateLocator(minticks=4, maxticks=12))
     ax.xaxis.set_major_formatter(DateFormatter(
-        "%d.%m.\n%H:%M" if len(r.days) <= 3 else "%d.%m."))
+        tr("%d %b\n%H:%M") if len(r.days) <= 3 else tr("%d %b")))
+
+
+def _bin_hours(days: float) -> int:
+    """Breite der Zeitabschnitte in der Zeitreihe."""
+    for limit, hours in ((2, 1), (7, 3), (21, 6), (45, 12)):
+        if days <= limit:
+            return hours
+    return 24 if days <= 120 else 24 * 7
+
+
+#: Darunter sagen Median und Viertel eines Abschnitts nichts.
+MIN_PER_BIN = 5
+
+
+def _quartiles(values: np.ndarray, idx: np.ndarray, n: int) -> np.ndarray:
+    """25-, 50- und 75-Prozent-Wert je Abschnitt, NaN bei zu wenigen."""
+    out = np.full((3, n), np.nan)
+    for i in np.unique(idx):
+        v = values[idx == i]
+        if len(v) >= MIN_PER_BIN:
+            out[:, i] = np.percentile(v, (25, 50, 75))
+    return out
 
 
 def chart_series(ev: dict, r: Range, theme) -> bytes:
-    """SNR und Dauer jedes Meteors ueber der Zeit.
+    """SNR und Dauer ueber der Zeit: Verlauf vorn, einzelne Meteore hinten.
 
-    Zwei Achsen uebereinander auf derselben Zeit: ein Schauer zeigt sich als
-    Haeufung langer, heller Echos, eine Stoerung als Band dicht an der
-    Schwelle.  Die Dauer logarithmisch - sonst druecken die wenigen
-    Overdense alles andere an die Nulllinie.
+    Hunderte gleich starke Punkte zeigen keinen Verlauf.  Darum liegt je
+    Zeitabschnitt der Median als Linie mit der mittleren Haelfte als Band
+    darueber; die Underdense stehen blass dahinter, die seltenen hellen
+    Klassen bleiben deutlich.  Die Dauer logarithmisch - sonst druecken die
+    wenigen Overdense alles andere an die Nulllinie.
     """
     from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
-    from ..report.daily import KIND_LABELS
+    from ..report.daily import kind_label
 
-    fig = _figure(10.0, 5.6, theme)
+    fig = _figure(10.0, 6.4, theme)
     a_snr, a_dur = fig.subplots(2, 1, sharex=True)
     for ax in (a_snr, a_dur):
         _style(ax, theme)
+        _shade_gaps(ax, r, theme)
     t = [datetime.fromisoformat(u) for u in ev["utc"]]
+    dur = np.maximum(ev["duration"], 0.02)
     for kind in METEOR_KINDS:
         m = ev["kind"] == kind
         if not m.any():
             continue
         tk = [t[i] for i in np.flatnonzero(m)]
-        color = theme.kinds.get(kind, theme.text)
-        label = KIND_LABELS.get(kind, kind)
-        a_snr.scatter(tk, ev["snr"][m], s=12, color=color, alpha=0.75,
-                      linewidths=0, label=label)
-        a_dur.scatter(tk, np.maximum(ev["duration"][m], 0.02), s=12,
-                      color=color, alpha=0.75, linewidths=0)
+        faint = kind == "underdense"
+        style = dict(s=9 if faint else 16, color=kind_color(theme, kind),
+                     alpha=0.45 if faint else 0.9, linewidths=0,
+                     zorder=2 if faint else 3)
+        a_snr.scatter(tk, ev["snr"][m], label=kind_label(kind),
+                      **style)
+        a_dur.scatter(tk, dur[m], **style)
+
+    start = r.window.start
+    width = _bin_hours(r.window.hours / 24)
+    n = -(-r.window.hours // width)
+    edges = [start + timedelta(hours=width * i) for i in range(n + 1)]
+    idx = np.array([int((x - start).total_seconds() // (3600 * width))
+                    for x in t], dtype=int).clip(0, n - 1)
+    for ax, values in ((a_snr, ev["snr"]), (a_dur, dur)):
+        lo, mid, hi = _quartiles(values, idx, n)
+        ax.stairs(hi, edges, baseline=lo, fill=True, color=theme.accent,
+                  alpha=0.28, linewidth=0, zorder=4,
+                  label=tr("middle half"))
+        ax.hlines(mid, edges[:-1], edges[1:], color=theme.accent,
+                  linewidth=2.0, zorder=5, label="Median")
+
     a_snr.set_ylabel("SNR (dB)")
-    a_dur.set_ylabel("Dauer (s)")
+    a_dur.set_ylabel(tr("Duration (s)"))
     a_dur.set_yscale("log")
     a_dur.yaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0)))
     a_dur.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     a_dur.yaxis.set_minor_formatter(NullFormatter())
+    a_dur.tick_params(axis="y", which="minor", length=0)
     a_dur.set_xlabel("UTC")
     _time_axis(a_dur, r)
-    if len(t):
-        _legend(a_snr, theme, loc="upper left", ncols=3)
-    a_snr.set_title(f"SNR und Dauer je Meteor, {_span(r)} – {len(t)} Meteore",
-                    fontsize=10)
-    fig.subplots_adjust(left=0.07, right=0.985, top=0.93, bottom=0.11,
+    step = {24: tr("day"), 168: tr("week"), 1: tr("hour")}.get(width, tr("{width} hours",
+                    width=width))
+    a_snr.set_title(tr("SNR and duration, {r} – {t} meteors, median per "
+                       "{step}", r=_span(r), t=len(t), step=step), fontsize=10, pad=24)
+    if len(t):      # ueber der Achse: im Bild laege sie auf den Punkten
+        _legend(a_snr, theme, loc="lower center", ncols=6,
+                bbox_to_anchor=(0.5, 0.99), borderaxespad=0.0)
+    # Rechts aussen steht eine Marke unter dem Rand der Achse.
+    fig.subplots_adjust(left=0.07, right=0.97,
+                        top=0.89, bottom=0.1,
                         hspace=0.08)
     return _save(fig)
 
@@ -723,7 +898,7 @@ def chart_rejected(rj: dict, ev: dict, r: Range, theme) -> bytes:
     weit die aussortierten Klassen von ihnen entfernt liegen und wo der
     Klassifikator knapp entscheidet.
     """
-    from ..report.daily import KIND_LABELS
+    from ..report.daily import kind_label
 
     fig = _figure(10.0, 6.8, theme)
     grid = fig.add_gridspec(2, 2, height_ratios=(1.0, 1.15), hspace=0.42,
@@ -744,7 +919,7 @@ def chart_rejected(rj: dict, ev: dict, r: Range, theme) -> bytes:
     for kind in kinds:
         m = rj["kind"] == kind
         color = theme.kinds.get(kind, theme.muted)
-        label = KIND_LABELS.get(kind, kind)
+        label = kind_label(kind)
         per = np.bincount(idx[m].clip(0, n_hours - 1), minlength=n_hours)
         a_t.bar(hours, per, bottom=bottom, width=1.0 / 24.0, align="edge",
                 linewidth=0, color=color, label=label)
@@ -753,29 +928,30 @@ def chart_rejected(rj: dict, ev: dict, r: Range, theme) -> bytes:
         a_h.bar(np.arange(24) + 0.5, hod, bottom=bottom_h, width=0.85,
                 linewidth=0, color=color)
         bottom_h += hod
-    a_t.set_ylabel("je Stunde")
+    a_t.set_ylabel(tr("per hour"))
     a_t.set_ylim(0, max(1.0, float(bottom.max()) * 1.12))
     _time_axis(a_t, r)
-    a_t.set_title(f"Aussortiert, {_span(r)} – {len(rj['utc'])} Ereignisse",
+    a_t.set_title(tr("Rejected, {r} – {utc} events", r=_span(r),
+                     utc=len(rj['utc'])),
                   fontsize=10)
     if kinds:
         _legend(a_t, theme, loc="upper left", ncols=3)
     a_h.set_xlim(0, 24)
     a_h.set_xticks(np.arange(0, 25, 3))
-    a_h.set_xlabel("Stunde (UTC)")
-    a_h.set_ylabel("Summe je Tagesstunde")
+    a_h.set_xlabel(tr("Hour (UTC)"))
+    a_h.set_ylabel(tr("Total per hour of day"))
 
     if len(ev["snr"]):
         a_p.scatter(np.maximum(ev["duration"], 0.02), ev["snr"], s=8,
                     color=theme.muted, alpha=0.25, linewidths=0,
-                    label="Meteore")
+                    label=tr("Meteors"))
     for kind in kinds:
         m = rj["kind"] == kind
         a_p.scatter(np.maximum(rj["duration"][m], 0.02), rj["snr"][m], s=16,
                     facecolors="none", linewidths=1.0,
                     edgecolors=theme.kinds.get(kind, theme.muted))
     a_p.set_xscale("log")
-    a_p.set_xlabel("Dauer (s)")
+    a_p.set_xlabel(tr("Duration (s)"))
     a_p.set_ylabel("SNR (dB)")
     a_p.grid(color="#ffffff14" if theme.dark else "#00000014", linewidth=0.6)
     if len(ev["snr"]):
@@ -827,15 +1003,14 @@ class Charts:
                                      // 300)   # hoechstens alle 5 min neu
         return (db, newest)
 
-    def noise_minutes(self, first: date, last: date) -> int:
-        start = datetime.combine(first, datetime.min.time(), timezone.utc)
-        end = start + timedelta(days=(last - first).days + 1)
+    def noise_minutes(self, window: Window) -> int:
         db = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True,
                              timeout=2.0)
         try:
             return int(db.execute(
                 "SELECT COUNT(*) FROM noise WHERE t >= ? AND t < ?",
-                (start.timestamp(), end.timestamp())).fetchone()[0])
+                (window.start.timestamp(),
+                 window.end.timestamp())).fetchone()[0])
         except sqlite3.OperationalError:     # Tabelle gibt es noch nicht
             return 0
         finally:
@@ -853,8 +1028,8 @@ class Charts:
         finally:
             db.close()
 
-    def windows(self, first: date, last: date) -> list:
-        """Das Fenster ``first..last`` in jedem Jahr mit Meteoren.
+    def windows(self, window: Window) -> list:
+        """Das Fenster in jedem Jahr mit Meteoren.
 
         Ein Fenster ueber den Jahreswechsel (Quadrantiden) wird als Ganzes
         verschoben, nicht an Silvester zerschnitten.  Jahre, in denen im
@@ -862,10 +1037,7 @@ class Charts:
         """
         out = []
         for year in self.years():
-            delta = year - last.year
-            a = shift_year(first, first.year + delta)
-            b = shift_year(last, year)
-            r = self.range(a, b)
+            r = self.range(window.in_year(year))
             if r.hours_observed > 0:
                 out.append((year, r))
         return out
@@ -875,18 +1047,18 @@ class Charts:
 
         first = date(year, month, 1)
         last = date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
-        return monthly_text(self.range(first, last).counts())
+        return monthly_text(self.range(Window(first, last)).counts())
 
-    def range(self, first: date, last: date) -> Range:
-        return load(self.db_path, self.coverage, first, last)
+    def range(self, window: Window) -> Range:
+        return load(self.db_path, self.coverage, window)
 
-    def png(self, name: str, first: date, last: date) -> bytes:
-        key = (name, first, last, self._state(first, last))
+    def png(self, name: str, window: Window) -> bytes:
+        key = (name, window, self._state(window.first, window.last))
         with self._lock:
             if key in self._cache:
                 self._cache.move_to_end(key)
                 return self._cache[key]
-        r = self.range(first, last)
+        r = self.range(window)
         with _draw:
             if name == "verlauf":
                 data = chart_timeline(r, self.theme)
@@ -896,26 +1068,26 @@ class Charts:
                 data = chart_colorgram(r, self.theme, self.colormap)
             elif name == "verteilung":
                 data = chart_distributions(
-                    events(self.db_path, first, last), self.theme, _span(r))
+                    events(self.db_path, window), self.theme, _span(r))
             elif name == "jahre":
-                if (last - first).days + 1 > MAX_COMPARE:
+                if window.days > MAX_COMPARE:
                     raise KeyError(name)
-                windows = self.windows(first, last)
+                windows = self.windows(window)
                 if len(windows) < 2:       # eine Linie ist kein Vergleich
                     raise KeyError(name)
                 data = chart_years(windows, self.theme, self.colormap,
-                                   f"{first:%d.%m.} – {last:%d.%m.}")
+                                   window.label(tr("%d %b")))
             elif name == "zeitreihe":
-                data = chart_series(events(self.db_path, first, last), r,
+                data = chart_series(events(self.db_path, window), r,
                                     self.theme)
             elif name == "verworfen":
-                rj = rejected(self.db_path, first, last)
+                rj = rejected(self.db_path, window)
                 if not rj or not len(rj["utc"]):
                     raise KeyError(name)
-                data = chart_rejected(rj, events(self.db_path, first, last),
+                data = chart_rejected(rj, events(self.db_path, window),
                                       r, self.theme)
             elif name == "rauschen":
-                series = noise_series(self.db_path, first, last)
+                series = noise_series(self.db_path, window)
                 if series is None:
                     raise KeyError(name)
                 data = chart_noise(series, self.theme, self.colormap,

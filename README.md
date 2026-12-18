@@ -1222,18 +1222,26 @@ nicht, und ausser der Standardbibliothek braucht sie nichts.
 - **Tage** listet alle Tage mit Ereignissen, jeweils mit allen Ereignissen
   des Tages und dem Tagesbericht, falls es einen gibt.
 - **Statistik** rechnet ueber einen frei waehlbaren Zeitraum (Datumsfelder
-  oder Heute, 7 Tage, 30 Tage, Dieser Monat, Alles; hoechstens 400 Tage):
+  oder Heute, 7 Tage, 30 Tage, Dieser Monat, Alles; hoechstens 400 Tage),
+  bei Bedarf auf volle Stunden in UTC eingegrenzt, etwa vom 13.12. 18:00 bis
+  14.12. 06:00. Die Uhrzeit gilt fuer Anfang und Ende des ganzen Zeitraums,
+  nicht fuer jeden Tag darin, und wirkt auf Kennzahlen, Diagramme und CSV;
+  die RMOB-Datei bleibt beim vollen Monat. Gezeigt werden
   Kennzahlen mit Messzeit und staerkster Stunde, dazu Diagramme - der
-  lineare Verlauf (jede Stunde ein Balken, nach Klasse gestapelt), die Tage
+  lineare Verlauf (jede Stunde ein Balken, nach Klasse gestapelt, bis 16
+  Tage mit Marken um Mitternacht und 12 Uhr), die Tage
   uebereinander ueber der Tageszeit (auf die Messzeit hochgerechnet, mit
   Mittel) und das Colorgramm. Jedes Diagramm laesst sich als PNG
   herunterladen, die Zahlen dahinter als CSV je Stunde und Klasse sowie je
   Meteor. Dazu kommen die Verteilungen (SNR, Dauer und Spitzenfrequenz als
-  nach Klasse gestapelte Histogramme mit Median, Dauer gegen SNR) und der
+  nach Klasse gestapelte Histogramme mit Median, Dauer gegen SNR; die Dauer
+  mit einem Balken je Spektrogrammzeile, ueber 2,5 s gesammelt) und der
   Noise Floor des Zeitraums mit Impulsen, Raster und Tagesgang, damit sich
   ein Einbruch der Rate dem Empfaenger oder dem Himmel zuordnen laesst.
-  SNR und Dauer jedes Meteors stehen zusaetzlich als Zeitreihe da (zwei
-  Achsen auf derselben Zeit, Dauer logarithmisch). Unter **Aussortiert**
+  SNR und Dauer stehen zusaetzlich als Zeitreihe da (zwei Achsen auf
+  derselben Zeit, Dauer logarithmisch): Median und mittlere Haelfte je
+  Zeitabschnitt - eine Stunde bis eine Woche, je nach Laenge des Zeitraums,
+  ab 5 Meteoren -, die einzelnen Meteore als Punkte dahinter. Unter **Aussortiert**
   stehen Flugzeuge, Stoertraeger und Breitbandstoerungen aus der Tabelle
   `verworfen`: Verlauf je Stunde, Summe ueber die Tageszeit und Dauer gegen
   SNR mit den Meteoren blass dahinter, dazu eine CSV. Was unter der

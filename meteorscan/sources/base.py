@@ -31,7 +31,7 @@ class Source(ABC):
 
     def start(self, sink: Sink) -> None:
         if self._thread is not None:
-            raise RuntimeError("Quelle laeuft bereits")
+            raise RuntimeError("source is already running")
         self._sink = sink
         self._stop.clear()
         self._thread = threading.Thread(target=self._guarded_run,

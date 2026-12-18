@@ -201,7 +201,7 @@ def accent_name(name: str) -> str:
     key = ACCENT_ALIASES.get(key, key)
     if key not in ACCENTS:
         raise ValueError(
-            f"Unbekannte Akzentfarbe {name!r} - erlaubt sind "
+            f"Unknown accent color {name!r} - allowed are "
             + ", ".join(ACCENTS))
     return key
 
@@ -223,6 +223,6 @@ def resolve(mode: str, accent: str = "orange") -> tuple[Theme, Theme | None]:
         return DARK.with_accent(ton), LIGHT.with_accent(ton)
     if key not in THEMES:
         raise ValueError(
-            f"Unbekanntes Farbschema {mode!r} - erlaubt sind "
+            f"Unknown color scheme {mode!r} - allowed are "
             + ", ".join(MODES))
     return THEMES[key].with_accent(ton), None

@@ -23,6 +23,7 @@ from typing import Any
 
 import numpy as np
 
+from ..i18n import decimal, language, tr
 from .colorgram import write as write_colorgram
 from .counts import METEOR_KINDS, HourlyCounts
 from .counts import load as load_counts
@@ -40,11 +41,18 @@ KIND_COLORS = {
 KIND_LABELS = {
     "underdense": "Underdense",
     "overdense": "Overdense",
-    "head_echo": "Head-Echo",
-    "aircraft": "Flugzeug",
-    "carrier": "Störträger",
-    "noise": "Breitbandstörung",
+    "head_echo": "Head echo",
+    "aircraft": "Aircraft",
+    "carrier": "Interfering carrier",
+    "noise": "Broadband interference",
 }
+
+
+
+def kind_label(kind: str) -> str:
+    """Name of a class in the selected language."""
+    return tr(KIND_LABELS.get(kind, kind))
+
 
 ACCENT = "#ff7300"
 GREY = "#8b9096"
@@ -221,7 +229,7 @@ def newest_day(db_path: str | Path) -> date:
     finally:
         db.close()
     if not newest or not newest[0]:
-        raise ValueError(f"{path} enthält keine Ereignisse")
+        raise ValueError(f"{path} contains no events")
     return date.fromisoformat(newest[0])
 
 
@@ -343,7 +351,7 @@ def chart_hours(report: DailyReport, theme: Theme = DARK) -> str:
         values = report.per_hour(kind).astype(float)
         ax.bar(x, values, bottom=bottom, width=0.82, linewidth=0,
                color=theme.kinds.get(kind, theme.text),
-               label=KIND_LABELS.get(kind, kind))
+               label=kind_label(kind))
         bottom += values
 
     # Die Hochrechnung nur dort zeigen, wo wirklich Messzeit fehlt.  Ueber
@@ -358,12 +366,12 @@ def chart_hours(report: DailyReport, theme: Theme = DARK) -> str:
                     linewidth=1.0, linestyle=":", zorder=4)
         ax.plot(np.flatnonzero(partial), rate[partial], "o", color=theme.accent,
                 markersize=5, zorder=5,
-                label="hochgerechnet auf die volle Stunde")
+                label=tr("scaled to the full hour"))
 
     ax.set_ylim(0, max(1.0, float(np.nanmax(np.append(
         report.meteors_per_hour, report.hourly_rate[partial])))) * 1.1)
 
-    ax.set_ylabel("Meteore je Stunde")
+    ax.set_ylabel(tr("Meteors per hour"))
     ax.grid(axis="y", color=_grid(theme), linewidth=0.6)
     ax.set_axisbelow(True)
     # Legende ueber die Achse legen, nicht hinein: an einem starken Tag
@@ -379,8 +387,8 @@ def chart_hours(report: DailyReport, theme: Theme = DARK) -> str:
                      step="post", color=theme.muted, alpha=0.55, linewidth=0)
     cov.set_ylim(0, 105)
     cov.set_yticks([0, 50, 100])
-    cov.set_ylabel("Messzeit %", fontsize=8)
-    cov.set_xlabel("Stunde (UTC)")
+    cov.set_ylabel(tr("Observed %"), fontsize=8)
+    cov.set_xlabel(tr("Hour (UTC)"))
     cov.set_xlim(-0.6, 23.6)
     cov.set_xticks(np.arange(0, 24, 2))
     cov.grid(axis="y", color=_grid(theme), linewidth=0.6)
@@ -417,7 +425,7 @@ def chart_population(report: DailyReport,
                    [r.snr_db for r in rows], s=26,
                    facecolors="none", linewidths=1.2,
                    edgecolors=theme.kinds.get(kind, theme.text),
-                   label=KIND_LABELS.get(kind, kind))
+                   label=kind_label(kind))
     ax.set_xscale("log")
     # Sekunden ausschreiben - die Zehnerpotenzschreibweise der Log-Achse
     # liest sich bei Werten um 0,3 s nur schlecht.
@@ -425,7 +433,7 @@ def chart_population(report: DailyReport,
     ax.xaxis.set_major_locator(LogLocator(base=10.0, subs=(1.0, 2.0, 5.0)))
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     ax.xaxis.set_minor_formatter(NullFormatter())
-    ax.set_xlabel("Dauer (s)")
+    ax.set_xlabel(tr("Duration (s)"))
     ax.set_ylabel("SNR (dB)")
     ax.grid(color=_grid(theme), linewidth=0.6)
     ax.set_axisbelow(True)
@@ -450,7 +458,8 @@ def chart_colorgram(report: DailyReport, colormap: str = "sdr",
     write_colorgram(buf, report.month, colormap=colormap, row_height=0.16,
                     highlight=report.day, fmt="png", dark=theme.dark,
                     accent=theme.accent,
-                    title=f"Colorgramm {stem} - {report.month.total} Meteore")
+                    title=tr("Colorgramme {stem} - {total} meteors", stem=stem,
+                             total=report.month.total))
     return base64.b64encode(buf.getvalue()).decode()
 
 
@@ -570,11 +579,10 @@ def embed_plot3d(row: EventRow, archive_dir: Path,
                          f"{row.kind}   {row.snr_db:.1f} dB SNR   "
                          f"{row.duration*1000:.0f} ms   "
                          f"{row.doppler_slope:+.0f} Hz/s",
-                   subtitle=f"Ereignis #{row.id} - "
-                            f"{times[-1] - times[0]:.1f} s x "
-                            f"{freqs[-1] - freqs[0]:.0f} Hz aus dem Archiv, "
-                            f"auf das Ereignis zugeschnitten; Hoehe ist der "
-                            f"Abstand zum Noise Floor")
+                   subtitle=tr("Event #{id} - {x:.1f} s x {x2:.0f} Hz from "
+                               "the archive, cropped to the event; height "
+                               "is the distance to the noise floor", id=row.id,
+                               x=times[-1] - times[0], x2=freqs[-1] - freqs[0]))
     # Nicht ueber _png: eine 3D-Achse braucht denselben engen Beschnitt wie
     # bei --plot3d, sonst steht der Titel am Bildrand und ringsum bleibt
     # Leerraum.  Die uebrigen Diagramme des Berichts haben ihn nicht noetig.
@@ -590,37 +598,37 @@ def _facts(row: EventRow) -> list[tuple[str, str]]:
     """Was ueber ein Ereignis bekannt ist, in Lesereihenfolge."""
     meta = row.meta
     out: list[tuple[str, str]] = [
-        ("Zeit (UTC)", row.utc.strftime("%d.%m.%Y %H:%M:%S.%f")[:-3]),
-        ("Klasse", KIND_LABELS.get(row.kind, row.kind)),
+        (tr("Time (UTC)"), row.utc.strftime(tr("%Y-%m-%d %H:%M:%S") + ".%f")[:-3]),
+        (tr("Class"), kind_label(row.kind)),
         ("SNR", f"{row.snr_db:.1f} dB"),
-        ("Dauer", f"{row.duration:.3f} s"),
-        ("Spitzenfrequenz", f"{row.peak_freq:+.1f} Hz"),
-        ("Doppler-Drift", f"{row.doppler_slope:+.1f} Hz/s"),
-        ("Bandbreite", f"{row.bandwidth_hz:.1f} Hz"),
-        ("Zeilen", str(row.n_frames)),
+        (tr("Duration"), f"{row.duration:.3f} s"),
+        (tr("Peak frequency"), f"{row.peak_freq:+.1f} Hz"),
+        (tr("Doppler drift"), f"{row.doppler_slope:+.1f} Hz/s"),
+        (tr("Bandwidth"), f"{row.bandwidth_hz:.1f} Hz"),
+        (tr("Rows"), str(row.n_frames)),
     ]
     span = (meta.get("f_min"), meta.get("f_max"))
     if None not in span and abs(float(span[1]) - float(span[0])) > 0.01:
-        out.append(("Frequenzhub",
+        out.append((tr("Frequency range"),
                     f"{float(span[0]):+.1f} … {float(span[1]):+.1f} Hz"))
     if meta.get("aircraft"):
-        out.append(("Flugzeug", str(meta["aircraft"])))
+        out.append((tr("Aircraft"), str(meta["aircraft"])))
     if meta.get("signal_freq"):
-        out.append(("Sendefrequenz",
+        out.append((tr("Transmit frequency"),
                     f"{float(meta['signal_freq']) / 1e6:.4f} MHz"))
     if meta.get("tune_freq"):
-        out.append(("Abstimmung",
+        out.append((tr("Tuning"),
                     f"{float(meta['tune_freq']) / 1e6:.4f} MHz"))
     if meta.get("decim_rate"):
-        out.append(("Basisband", f"{float(meta['decim_rate']) / 1000:.1f} kS/s"))
+        out.append((tr("Baseband"), f"{float(meta['decim_rate']) / 1000:.1f} kS/s"))
     if meta.get("nfft"):
         hop = meta.get("hop")
         out.append(("FFT",
-                    f"{int(meta['nfft'])}" + (f" / Sprung {int(hop)}" if hop
+                    f"{int(meta['nfft'])}" + (tr(" / hop {hop}", hop=int(hop)) if hop
                                               else "")))
     if meta.get("source"):
-        out.append(("Quelle", str(meta["source"])))
-    out.append(("Ordner", str(row.folder)))
+        out.append((tr("Source"), str(meta["source"])))
+    out.append((tr("Folder"), str(row.folder)))
     return out
 
 
@@ -887,25 +895,25 @@ def lightbox_markup() -> str:
     """Geruest der Grossansicht; die Weboberflaeche nutzt dasselbe."""
     return ('<div class="lightbox" id="lightbox" tabindex="-1" hidden>'
             '<button class="lb-close" type="button" '
-            'aria-label="Schließen">&times;</button>'
+            f'aria-label="{tr("Close")}">&times;</button>'
             f'<button class="lb-nav lb-prev" type="button" '
-            f'aria-label="Vorheriges Bild">{ICON_PREV}</button>'
+            f'aria-label="{tr("Previous image")}">{ICON_PREV}</button>'
             f'<button class="lb-nav lb-next" type="button" '
-            f'aria-label="Nächstes Bild">{ICON_NEXT}</button>'
+            f'aria-label="{tr("Next image")}">{ICON_NEXT}</button>'
             '<img class="lb-img" alt="">'
             '<div class="lb-meta"></div>'
             '<div class="lb-tools">'
             f'<button class="tool lb-info" type="button" '
-            f'title="Metadaten anzeigen" aria-label="Metadaten">'
+            f'title="{tr("Show metadata")}" aria-label="{tr("Metadata")}">'
             f'{ICON_INFO}</button>'
             f'<button class="tool lb-play" type="button" '
-            f'title="Aufnahme abspielen" aria-label="Abspielen">'
+            f'title="{tr("Play recording")}" aria-label="{tr("Play")}">'
             f'<span class="go">{ICON_PLAY}</span>'
             f'<span class="stop">{ICON_STOP}</span></button>'
-            f'<a class="tool lb-wav" href="#" title="Aufnahme herunterladen" '
-            f'aria-label="Aufnahme herunterladen">{ICON_WAV}</a>'
-            f'<a class="tool lb-dl" href="#" title="Bild herunterladen" '
-            f'aria-label="Herunterladen">{ICON_DOWN}</a>'
+            f'<a class="tool lb-wav" href="#" title="{tr("Download recording")}" '
+            f'aria-label="{tr("Download recording")}">{ICON_WAV}</a>'
+            f'<a class="tool lb-dl" href="#" title="{tr("Download image")}" '
+            f'aria-label="{tr("Download")}">{ICON_DOWN}</a>'
             '</div>'
             '<div class="lb-facts" hidden></div></div>')
 
@@ -1092,7 +1100,7 @@ def _kind_var(kind: str) -> str:
 
 def _kind_chip(kind: str, n: int) -> str:
     colour = _kind_var(kind)
-    label = KIND_LABELS.get(kind, kind)
+    label = kind_label(kind)
     return (f'<span class="chip" style="color:{colour}">{label} {n}</span>')
 
 
@@ -1113,7 +1121,7 @@ def _station_block(station: Any) -> str:
         lines.append(place)
     if lat is not None and lon is not None:
         ort = (f"{abs(lat):.2f}°{'N' if lat >= 0 else 'S'} "
-               f"{abs(lon):.2f}°{'O' if lon >= 0 else 'W'}")
+               f"{abs(lon):.2f}°{tr('E') if lon >= 0 else 'W'}")
         # Die Hoehe haengt an der Koordinatenzeile, statt eine eigene zu
         # bekommen: allein stehend waere "40 m" keine Ortsangabe, und der
         # Kopf soll nicht wegen einer Nebensache um eine Zeile wachsen.
@@ -1130,8 +1138,8 @@ def _station_block(station: Any) -> str:
 def _kind_table(report: DailyReport) -> str:
     """Woraus der Tag besteht - eine Zeile je Klasse."""
     total = len(report.rows)
-    head = ("<table><thead><tr><th>Klasse</th><th>Anzahl</th><th>Anteil</th>"
-            "<th>SNR Median</th><th>Dauer Median</th></tr></thead><tbody>")
+    head = (tr("<table><thead><tr><th>Class</th><th>Count</th><th>Share</th><th>SNR "
+               "median</th><th>Duration median</th></tr></thead><tbody>"))
     body = []
     for kind in report.kinds_present:
         rows = [r for r in report.rows if r.kind == kind]
@@ -1142,31 +1150,29 @@ def _kind_table(report: DailyReport) -> str:
         dur = float(np.median([r.duration for r in rows]))
         body.append(
             f'<tr><td style="color:{colour}">'
-            f"{KIND_LABELS.get(kind, kind)}</td><td>{len(rows)}</td>"
+            f"{kind_label(kind)}</td><td>{len(rows)}</td>"
             f"<td>{100.0 * len(rows) / total:.0f} %</td>"
             f"<td>{snr:.1f} dB</td><td>{dur:.2f} s</td></tr>")
     return head + "".join(body) + "</tbody></table>"
 
 
 def _event_table(rows: list[EventRow], limit: int = 400) -> str:
-    head = ("<table><thead><tr><th>Nr.</th><th>UTC</th><th>Klasse</th>"
-            "<th>SNR</th><th>Dauer</th><th>Frequenz</th><th>Drift</th>"
-            "<th>Breite</th></tr></thead><tbody>")
+    head = (tr("<table><thead><tr><th>No.</th><th>UTC</th><th>Class</th><th>SNR</th><th>Duration</th><th>Frequency</th><th>Drift</th><th>Width</th></tr></thead><tbody>"))
     body = []
     for row in rows[:limit]:
         colour = _kind_var(row.kind)
         body.append(
             f'<tr><td class="eid">#{row.id}</td>'
             f"<td>{row.utc.strftime('%H:%M:%S')}</td>"
-            f'<td style="color:{colour}">{KIND_LABELS.get(row.kind, row.kind)}</td>'
+            f'<td style="color:{colour}">{kind_label(row.kind)}</td>'
             f"<td>{row.snr_db:.1f} dB</td><td>{row.duration:.2f} s</td>"
             f"<td>{row.peak_freq:+.1f} Hz</td>"
             f"<td>{row.doppler_slope:+.1f} Hz/s</td>"
             f"<td>{row.bandwidth_hz:.1f} Hz</td></tr>")
     tail = "</tbody></table>"
     if len(rows) > limit:
-        tail += (f'<p class="note">{len(rows) - limit} weitere Ereignisse '
-                 f"nicht aufgeführt.</p>")
+        tail += (tr("<p class=\"note\">{x} more events not listed.</p>",
+                    x=len(rows) - limit))
     return head + "".join(body) + tail
 
 
@@ -1235,7 +1241,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
 
     meteors = report.meteors
     per_hour = report.meteors_per_hour
-    day_label = report.day.strftime("%d.%m.%Y")
+    day_label = report.day.strftime(tr("%Y-%m-%d"))
 
     # Kennzahlen
     rate = report.rate
@@ -1243,19 +1249,19 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
     best = report.best
     gaps = 24.0 - report.observed_hours
 
-    tiles = [_tile("Meteore", str(len(meteors)),
+    tiles = [_tile(tr("Meteors"), str(len(meteors)),
                    " ".join(_kind_chip(k, sum(1 for r in meteors if r.kind == k))
                             for k in report.kinds_present if k in METEOR_KINDS),
                    accent=True)]
-    tiles.append(_tile("Messzeit", f"{report.observed_hours:.1f}<em> h</em>",
-                       f"{gaps:.1f} h ohne Empfang"))
+    tiles.append(_tile(tr("Observing time"), f"{report.observed_hours:.1f}<em> h</em>",
+                       tr("{gaps:.1f} h without reception", gaps=gaps)))
     tiles.append(_tile("Rate", f"{rate:.1f}<em> /h</em>" if rate else "–",
-                       "je beobachteter Stunde"))
+                       tr("per observed hour")))
     if peak_hour is not None:
-        tiles.append(_tile("Aktivste Stunde", f"{peak_hour:02d}<em> UTC</em>",
-                           f"{int(per_hour[peak_hour])} Meteore"))
+        tiles.append(_tile(tr("Most active hour"), f"{peak_hour:02d}<em> UTC</em>",
+                           tr("{x} meteors", x=int(per_hour[peak_hour]))))
     if best is not None:
-        tiles.append(_tile("Stärkstes Echo", f"{best.snr_db:.1f}<em> dB</em>",
+        tiles.append(_tile(tr("Strongest echo"), f"{best.snr_db:.1f}<em> dB</em>",
                            f"{best.utc.strftime('%H:%M:%S')} UTC · "
                            f"{best.duration:.2f} s"))
     if report.noise is not None:
@@ -1263,11 +1269,11 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
         loud, _ = report.noise.loudest
         tiles.append(_tile("Noise Floor",
                            f"{report.noise.median_db:.1f}<em> dBFS</em>",
-                           f"{loud - quiet:.1f} dB zwischen der ruhigsten und "
-                           f"der lautesten Minute"))
+                           tr("{x:.1f} dB between the quietest and the "
+                              "loudest minute", x=loud - quiet)))
     rejected = report.rejected
     if rejected:
-        tiles.append(_tile("Aussortiert", str(len(rejected)),
+        tiles.append(_tile(tr("Rejected"), str(len(rejected)),
                            " ".join(_kind_chip(k, sum(1 for r in rejected
                                                       if r.kind == k))
                                     for k in report.kinds_present
@@ -1311,13 +1317,13 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                                 and aus_daten[0] == gestellt)
     if signal_freq and passt:
         # Dezimalkomma, wie sonst auch im Bericht.
-        teile.append(f"{signal_freq / 1e6:.3f}".replace(".", ",") + " MHz")
+        teile.append(decimal(f"{signal_freq / 1e6:.3f}") + " MHz")
     # Leerzeichen, nicht Mittelpunkt: "GRAVES 143,050 MHz" ist *eine*
     # Angabe, nicht zwei nebeneinander - und so stand es dort auch, bevor
     # der Name aus der Konfiguration kam.
     bake = " ".join(teile)
-    parts.append(f"<h1>Meteor-Scatter · Tagesbericht"
-                 f"<small>{day_label} (UTC)"
+    parts.append(tr("<h1>Meteor-Scatter · Daily report<small>{day_label} "
+                    "(UTC)", day_label=day_label)
                  + (f" · {bake}" if bake else "") + "</small></h1>")
     if station:
         block = _station_block(station)
@@ -1328,69 +1334,71 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
 
     if len(report.beacons) > 1:
         parts.append(
-            '<p class="note">Dieser Tag enthält Ereignisse von <b>'
-            + html.escape(" und ".join(report.beacons))
-            + "</b>. Alle Zahlen oben zählen sie zusammen – Rate, "
-            "Tagesverlauf und Klassenübersicht sind damit keine Aussage "
-            "über eine einzelne Bake. Getrennte Berichte brauchen "
-            "getrennte Datenbanken.</p>")
+            tr("<p class=\"note\">This day contains events from <b>")
+            + html.escape(tr(" and ").join(report.beacons))
+            + tr("</b>. All figures above count them together – rate, "
+                 "course of the day and class overview therefore say "
+                 "nothing about a single beacon. Separate reports need "
+                 "separate databases.</p>"))
 
     if report.archive_dir is None:
-        parts.append('<p class="note">Ohne Archiv ist die Messzeit nur '
-                     'geschätzt: sie unterstellt durchgehenden Empfang '
-                     'zwischen dem ersten und dem letzten Ereignis. Mit '
-                     '<code>--report-archive</code> wird sie gemessen.</p>')
+        parts.append(tr("<p class=\"note\">Without an archive the observing "
+                        "time is only estimated: it assumes uninterrupted "
+                        "reception between the first and the last event. "
+                        "With <code>--report-archive</code> it is "
+                        "measured.</p>"))
 
-    parts.append("<h2>Tagesverlauf</h2>")
+    parts.append(tr("<h2>Course of the day</h2>"))
     parts.append("<figure>"
-                 + _diagramm(lambda t: chart_hours(report, t), "Stundenverlauf")
-                 + "<figcaption>Balken: gezählte Meteore je Stunde nach Klasse. "
-                 "Unten der Anteil der Stunde, in dem der Empfänger gelaufen "
-                 "ist – wo er fehlt, ist eine niedrige Zählung kein "
-                 "Aktivitätsminimum.</figcaption></figure>")
+                 + _diagramm(lambda t: chart_hours(report, t), tr("Hourly counts"))
+                 + tr("<figcaption>Bars: meteors counted per hour by "
+                      "class. Below: the share of the hour during which "
+                      "the receiver was running – where it is missing, a "
+                      "low count is not a minimum of "
+                      "activity.</figcaption></figure>"))
 
     colorgram = _diagramm(lambda t: chart_colorgram(report, colormap, t),
-                          "Colorgramm")
+                          tr("Colorgramme"))
     population = _diagramm(lambda t: chart_population(report, t),
-                           "Dauer gegen SNR")
-    parts.append("<h2>Einordnung</h2>")
+                           tr("Duration against SNR"))
+    parts.append(tr("<h2>In context</h2>"))
     if colorgram:
         parts.append("<figure>" + colorgram
-                     + "<figcaption>Der ganze Monat, dieser Tag orange "
-                     "umrandet. Grau heißt: kein Empfänger, nicht null "
-                     "Meteore.</figcaption></figure>")
+                     + tr("<figcaption>The whole month, this day outlined "
+                          "in orange. Gray means: no receiver, not zero "
+                          "meteors.</figcaption></figure>"))
     parts.append('<div class="two" style="margin-top:16px">'
                  "<figure>" + population
-                 + "<figcaption>Dauer gegen Signalstärke – woraus der Tag "
-                 "besteht.</figcaption></figure>"
-                 f'<div class="panel">{_kind_table(report)}'
-                 '<p class="note">Die Klassen kommen aus einer Heuristik über '
-                 "Dauer, Dopplerhub und Doppler-Rate. Sie trennt zuverlässig "
-                 "kurz von lang, nicht aber jeden Einzelfall richtig.</p>"
-                 "</div></div>")
+                 + tr("<figcaption>Duration against signal strength – what "
+                      "the day consists of.</figcaption></figure><div "
+                      "class=\"panel\">{report}<p class=\"note\">The classes "
+                      "come from a heuristic on duration, Doppler spread "
+                      "and Doppler rate. It separates short from long "
+                      "reliably, but does not get every single case "
+                      "right.</p></div></div>", report=_kind_table(report)))
 
     noise_chart = _diagramm(lambda t: chart_noise(report, colormap, t),
-                            "Noise Floor des Tages")
+                            tr("Noise floor of the day"))
     if noise_chart:
         hot = report.noise.hot_bins()
-        caption = ("Oben der Noise Floor je Minute, dahinter blass die Spanne "
-                   "zwischen der ruhigsten und der lautesten Wasserfallzeile "
-                   "der Minute – ein breites Band heißt unruhiges Umfeld, ein "
-                   "schmales heißt, dass der Empfänger im Wesentlichen sich "
-                   "selbst hört. Unten die Breitbandimpulse. Ein Sprung "
-                   "datiert eine Änderung an der Anlage oder im Umfeld auf "
-                   "die Minute genau.")
+        caption = (tr("Top: the noise floor per minute, with the span "
+                      "between the quietest and the loudest waterfall row "
+                      "of the minute faint behind it – a wide band means a "
+                      "restless environment, a narrow one means that the "
+                      "receiver essentially hears itself. Bottom: the "
+                      "broadband impulses. A jump dates a change of the "
+                      "installation or the environment to the minute."))
         if hot:
-            caption += (" Auffällig: " + ", ".join(
+            caption += (tr(" Conspicuous: ") + ", ".join(
                 f"{freq:+.0f} Hz ({count}×)" for freq, count, _ in hot[:3])
-                + " – dort steht die stärkste Überhöhung immer wieder im "
-                  "selben Bin, das spricht für eine Störlinie.")
+                + tr(" – the strongest excess sits in the same bin again "
+                     "and again, which points to an interference line."))
         parts.append("<h2>Noise Floor</h2>")
         parts.append("<figure>" + noise_chart
-                     + f"<figcaption>{caption} Die Angabe ist in dBFS und nur "
-                     "mit sich selbst vergleichbar – solange Verstärkung, "
-                     "FFT-Länge und Antenne gleich bleiben."
-                     "</figcaption></figure>")
+                     + tr("<figcaption>{caption} The figure is in dBFS and "
+                          "comparable only with itself – as long as gain, "
+                          "FFT length and antenna stay the "
+                          "same.</figcaption></figure>", caption=caption))
 
     # Screenshots - nach Zeit zeigen.  Deckelt ``max_shots`` die Zahl, dann
     # entscheidet der SNR, wer bleibt; 0 zeigt alle.
@@ -1401,16 +1409,17 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
         shots = sorted(sorted(shots, key=lambda r: -r.snr_db)[:max_shots],
                        key=lambda r: r.utc)
     if shots or missing:
-        parts.append("<h2>Aufnahmen</h2>")
+        parts.append(tr("<h2>Recordings</h2>"))
         notes = []
         if total_shots > len(shots):
-            notes.append(f"{len(shots)} der {total_shots} Aufnahmen – "
-                         "die stärksten.")
+            notes.append(tr("{shots} of {total_shots} recordings – the "
+                            "strongest.", shots=len(shots),
+                            total_shots=total_shots))
         if missing:
-            notes.append(f"Zu {missing} Ereignissen wurde kein Bild "
-                         "gefunden – entweder lief die Aufzeichnung nicht, "
-                         "oder die Ordner liegen nicht mehr dort, wo sie in "
-                         "der Datenbank stehen.")
+            notes.append(tr("No image was found for {missing} events – "
+                            "either recording was off, or the folders are "
+                            "no longer where the database says.",
+                            missing=missing))
         if notes:
             parts.append(f'<p class="note">{" ".join(notes)}</p>')
 
@@ -1452,7 +1461,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                     f"_{row.id}.{suffix}")
 
             tools = [f'<button class="tool js-info" type="button" '
-                     f'title="Metadaten anzeigen" aria-label="Metadaten">'
+                     f'title="{tr("Show metadata")}" aria-label="{tr("Metadata")}">'
                      f'{ICON_INFO}</button>']
             track = ""
             tone = _embed_audio(row, audio_rate, audio_pad) if audio else None
@@ -1460,7 +1469,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                 with_sound += 1
                 tools.append(
                     f'<button class="tool js-play" type="button" '
-                    f'title="Aufnahme abspielen" aria-label="Abspielen">'
+                    f'title="{tr("Play recording")}" aria-label="{tr("Play")}">'
                     f'<span class="go">{ICON_PLAY}</span>'
                     f'<span class="stop">{ICON_STOP}</span></button>')
                 track = ('<audio preload="none" '
@@ -1468,13 +1477,13 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                 tools.append(
                     f'<a class="tool js-wav" href="#" '
                     f'data-name="{name.rsplit(".", 1)[0]}.wav" '
-                    f'title="Aufnahme herunterladen" '
-                    f'aria-label="Aufnahme herunterladen">{ICON_WAV}</a>')
+                    f'title="{tr("Download recording")}" '
+                    f'aria-label="{tr("Download recording")}">{ICON_WAV}</a>')
             # Die Adresse setzt das Skript aus dem Bild daneben - sonst
             # stuende jedes Bild zweimal in der Datei.
             tools.append(f'<a class="tool js-dl" href="#" data-name="{name}" '
-                         f'title="Bild herunterladen" '
-                         f'aria-label="Herunterladen">{ICON_DOWN}</a>')
+                         f'title="{tr("Download image")}" '
+                         f'aria-label="{tr("Download")}">{ICON_DOWN}</a>')
             # Die raeumliche Ansicht haengt als reiner Download daran: sie
             # wird nicht gezeigt, sondern nur mitgegeben.  Anders als beim
             # Bild daneben steht sie deshalb wirklich nur einmal im Bericht -
@@ -1483,8 +1492,8 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                 tools.append(
                     f'<a class="tool" download="raum_{name.rsplit(".", 1)[0]}'
                     f'.png" href="data:image/png;base64,{spatial[row.id]}" '
-                    f'title="Räumliche Ansicht herunterladen (PNG)" '
-                    f'aria-label="Räumliche Ansicht">{ICON_CUBE}</a>')
+                    f'title="{tr("Download spatial view (PNG)")}" '
+                    f'aria-label="{tr("Spatial view")}">{ICON_CUBE}</a>')
 
             # loading="lazy" verschiebt das Dekodieren: bei ueber hundert
             # Aufnahmen baut der Browser sonst alle Bilder auf einmal auf.
@@ -1493,8 +1502,8 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                 f'<img loading="lazy" src="data:{mime};base64,{data}" alt="">'
                 f'<div class="meta"><b>{row.utc.strftime("%H:%M:%S")} UTC</b> · '
                 f'<span style="color:{colour}">'
-                f'{KIND_LABELS.get(row.kind, row.kind)}</span>'
-                f'<span class="eid" title="Ereignis-Nummer aus events.db">'
+                f'{kind_label(row.kind)}</span>'
+                f'<span class="eid" title="{tr("Event number from events.db")}">'
                 f'#{row.id}</span><br>'
                 f"{row.snr_db:.1f} dB · {row.duration:.2f} s · "
                 f"{row.peak_freq:+.1f} Hz · {row.doppler_slope:+.1f} Hz/s"
@@ -1503,45 +1512,45 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                 f'<div class="facts" hidden>{_facts_table(row)}</div>'
                 f'{track}</div>')
         parts.append(f'<div class="gallery">{"".join(cards)}</div>')
-        hint = ["Bild anklicken für die Großansicht – dort blättern mit "
-                "‹ › oder den Pfeiltasten, schließen mit X oder Esc.",
-                "Die Symbole zeigen die Metadaten, spielen die Aufnahme ab "
-                "und laden sie herunter (WAV, wie eingebettet) "
-                f"und laden das Bild herunter (die eingebettete Fassung, "
-                f"bis {image_width} px breit)."]
+        hint = [tr("Click an image for the large view – browse there with "
+                   "‹ › or the arrow keys, close with X or Esc."),
+                tr("The icons show the metadata, play the recording and "
+                   "download it (WAV, as embedded) and download the image "
+                   "(the embedded version, up to {image_width} px wide).",
+                   image_width=image_width)]
         if audio and with_sound:
-            hint.append(f"Der Ton ist auf das Ereignis beschnitten und auf "
-                        f"{audio_rate // 1000} kHz heruntergetaktet.")
+            hint.append(tr("The sound is trimmed to the event and "
+                           "downsampled to {x} kHz.", x=audio_rate // 1000))
         if audio and with_sound < len(shots):
-            hint.append(f"Zu {len(shots) - with_sound} der gezeigten "
-                        "Ereignisse liegt keine WAV-Datei mehr vor.")
+            hint.append(tr("For {x} of the events shown there is no WAV "
+                           "file any more.", x=len(shots) - with_sound))
         if spatial:
             # Der Leser soll wissen, warum *diese* Ereignisse einen Wuerfel
             # haben - sonst wirkt die Auswahl willkuerlich, gerade wenn ein
             # schwaches langes Echo neben einem starken kurzen steht.
             grund = []
             if plot3d_min_snr > 0:
-                grund.append(f"ab {plot3d_min_snr:.1f} dB")
+                grund.append(tr("from {snr:.1f} dB", snr=plot3d_min_snr))
             if plot3d_min_ms > 0:
-                grund.append(f"ab {plot3d_min_ms / 1000.0:.2f} s Dauer")
-            hint.append(f"Der Würfel bei {len(spatial)} Ereignissen "
-                        f"{' oder '.join(grund)} lädt eine räumliche Ansicht "
-                        "herunter – sie steckt im Bericht, wird aber nicht "
-                        "angezeigt.")
+                grund.append(tr("from {x:.2f} s duration",
+                                x=plot3d_min_ms / 1000.0))
+            hint.append(tr("The cube on {spatial} events {x} downloads a "
+                           "spatial view – it is contained in the report "
+                           "but not displayed.", spatial=len(spatial),
+                           x=tr(" or ").join(grund)))
         parts.append(f'<p class="lb-hint">{" ".join(hint)}</p>')
 
     if report.rows:
-        parts.append("<h2>Alle Ereignisse</h2>")
+        parts.append(tr("<h2>All events</h2>"))
         parts.append(_event_table(report.rows))
 
-    stamp = datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
+    stamp = datetime.now(timezone.utc).strftime(tr("%Y-%m-%d %H:%M UTC"))
     parts.append(
-        f"<footer>Erzeugt {stamp} mit meteorscan · "
-        f"{len(report.rows)} Ereignisse aus "
-        f"{html.escape(str(report.db_path))}. "
-        "Die Klassifikation ist eine Heuristik aus Dauer, Dopplerhub und "
-        "Doppler-Rate; ohne ADS-B-Abgleich ist ein „Flugzeug“ eine Vermutung, "
-        "keine Feststellung.</footer></div>")
+        tr("<footer>Created {stamp} with meteorscan · {rows} events from "
+           "{html}. The classification is a heuristic on duration, Doppler "
+           "spread and Doppler rate; without ADS-B matching an \"aircraft\" "
+           "is a guess, not a finding.</footer></div>", stamp=stamp,
+           rows=len(report.rows), html=html.escape(str(report.db_path))))
 
     parts.append(lightbox_markup())
     parts.append(f"<script>{SCRIPT}</script>")
@@ -1551,7 +1560,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
     if name:
         title += f" · {name}"
     out.write_text(
-        "<!doctype html>\n<html lang=\"de\">\n<head>\n"
+        f"<!doctype html>\n<html lang=\"{language()}\">\n<head>\n"
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{html.escape(title)}</title>\n"

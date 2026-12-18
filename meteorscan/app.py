@@ -5,6 +5,7 @@ import argparse
 import sys
 
 from .config import Config
+from .i18n import set_language, tr
 from .detect.detector import Detector
 from .dsp.pipeline import Pipeline
 from .record.recorder import Recorder
@@ -16,158 +17,164 @@ from .sources.simulator import SimulatorSource
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="meteorscan",
-        description="Live-Wasserfall fuer Meteorscatter. Voreingestellt ist "
-                    "GRAVES auf 143.050 MHz; andere Baken - etwa BRAMS auf "
-                    "49.970 MHz - ueber [radio] signal_freq, [adsb] tx_lat/"
-                    "tx_lon und [station] beacon.")
+        description=("Live waterfall for meteor scatter. The default is "
+                    "GRAVES on 143.050 MHz; other beacons - BRAMS on "
+                    "49.970 MHz for example - via [radio] signal_freq, "
+                    "[adsb] tx_lat/tx_lon and [station] beacon."))
     p.add_argument("--source", choices=("sim", "rtl"), default=None,
-                   help="Signalquelle; sticht [source] in der Konfiguration "
-                        "(Vorgabe: sim = Generator ohne Hardware)")
-    p.add_argument("--config", metavar="DATEI.toml", help="Konfigurationsdatei")
+                   help=("signal source; overrides [source] in the "
+                        "configuration (default: sim = generator without "
+                        "hardware)"))
+    p.add_argument("--config", metavar="FILE.toml", help="configuration file")
     p.add_argument("--freq", type=float, metavar="HZ",
-                   help="Nutzsignal in Hz (Vorgabe: 143050000 = GRAVES; "
-                        "BRAMS waere 49970000)")
+                   help=("wanted signal in Hz (default: 143050000 = GRAVES; "
+                        "BRAMS would be 49970000)"))
     p.add_argument("--offset", type=float, default=2_000.0, metavar="HZ",
-                   help="Abstimmablage, haelt den DC-Spike vom Traeger fern")
-    p.add_argument("--rate", type=float, metavar="SPS", help="Samplerate der Quelle")
-    p.add_argument("--gain", type=float, metavar="DB", help="Tunerverstaerkung")
-    p.add_argument("--agc", action="store_true", help="Verstaerkung automatisch")
-    p.add_argument("--ppm", type=int, help="Korrektur des Oszillatorfehlers")
-    p.add_argument("--device", type=int, metavar="N", help="Index des RTL-Sticks")
-    p.add_argument("--bias-tee", action="store_true", help="Bias-T einschalten")
-    p.add_argument("--nfft", type=int, help="FFT-Laenge")
-    p.add_argument("--hop", type=int, help="Vorschub je Wasserfallzeile")
-    p.add_argument("--bw", type=float, metavar="HZ", help="angezeigte Bandbreite")
-    p.add_argument("--history", type=float, metavar="S", help="Zeittiefe des Wasserfalls")
-    p.add_argument("--colormap", help="Farbtabelle")
-    p.add_argument("--meteor-rate", type=float, metavar="PRO_MIN",
-                   help="Simulator: Meteore pro Minute")
+                   help=("tuning offset, keeps the DC spike away from the "
+                        "carrier"))
+    p.add_argument("--rate", type=float, metavar="SPS", help="sample rate of the source")
+    p.add_argument("--gain", type=float, metavar="DB", help="tuner gain")
+    p.add_argument("--agc", action="store_true", help="automatic gain")
+    p.add_argument("--ppm", type=int, help="correction of the oscillator error")
+    p.add_argument("--device", type=int, metavar="N", help="index of the RTL dongle")
+    p.add_argument("--bias-tee", action="store_true", help="switch on the bias tee")
+    p.add_argument("--nfft", type=int, help="FFT length")
+    p.add_argument("--hop", type=int, help="advance per waterfall row")
+    p.add_argument("--bw", type=float, metavar="HZ", help="displayed bandwidth")
+    p.add_argument("--history", type=float, metavar="S", help="time depth of the waterfall")
+    p.add_argument("--colormap", help="color table")
+    p.add_argument("--meteor-rate", type=float, metavar="PER_MIN",
+                   help="simulator: meteors per minute")
     p.add_argument("--threshold", type=float, metavar="DB",
-                   help="Ansprechschwelle des Detektors ueber Rauschen")
+                   help="trigger threshold of the detector above noise")
     p.add_argument("--min-snr", type=float, metavar="DB",
-                   help="Ereignisse erst ab dieser Staerke aufzeichnen")
-    p.add_argument("--events", metavar="VERZEICHNIS",
-                   help="Zielverzeichnis fuer Ereignisse (Vorgabe: events/)")
-    p.add_argument("--no-detect", action="store_true", help="Detektor aus")
+                   help="record events only from this strength on")
+    p.add_argument("--events", metavar="DIR",
+                   help="target directory for events (default: events/)")
+    p.add_argument("--no-detect", action="store_true", help="detector off")
     p.add_argument("--no-record", action="store_true",
-                   help="nur erkennen, nichts auf die Platte schreiben")
+                   help="detect only, write nothing to disk")
     p.add_argument("--headless", action="store_true",
-                   help="ohne GUI laufen lassen, Ereignisse auf die Konsole")
-    p.add_argument("--adsb", nargs="?", const="", metavar="QUELLE",
-                   help="Flugzeugabgleich ueber ADS-B einschalten; optional "
-                        "URL oder Datei mit aircraft.json")
+                   help="run without GUI, events go to the console")
+    p.add_argument("--adsb", nargs="?", const="", metavar="SOURCE",
+                   help=("match aircraft via ADS-B; optionally URL or file "
+                        "with aircraft.json"))
     p.add_argument("--calibrate", action="store_true",
-                   help="Oszillatorfehler aus Flugzeugechos schaetzen "
-                        "(braucht --adsb)")
+                   help=("estimate the oscillator error from aircraft "
+                        "echoes (needs --adsb)"))
     p.add_argument("--calibrate-apply", action="store_true",
-                   help="geschaetzten Fehler sofort herausrechnen")
+                   help="correct the estimated error right away")
     p.add_argument("--lo-offset", type=float, metavar="HZ",
-                   help="bekannten Oszillatorfehler in Hz herausrechnen")
-    p.add_argument("--station", metavar="BREITE,LAENGE[,HOEHE]",
-                   help="eigener Standort, noetig fuer --adsb")
-    p.add_argument("--archive", metavar="VERZEICHNIS",
-                   help="fortlaufendes Spektrogramm-Archiv einschalten")
-    p.add_argument("--replay", nargs="+", metavar="PFAD",
-                   help="Archiv erneut auswerten (Datei, Tag oder ganzes Archiv)")
+                   help="correct a known oscillator error in Hz")
+    p.add_argument("--station", metavar="LAT,LON[,ALT]",
+                   help="own position, needed for --adsb")
+    p.add_argument("--archive", metavar="DIR",
+                   help="switch on the continuous spectrogram archive")
+    p.add_argument("--replay", nargs="+", metavar="PATH",
+                   help=("evaluate the archive again (file, day or whole "
+                        "archive)"))
     p.add_argument("--report", nargs="?", const="",
                    metavar="DB",
-                   help="Colorgramm und RMOB-Export aus der Ereignisdatenbank")
-    p.add_argument("--report-out", metavar="VERZEICHNIS", default="report",
-                   help="Zielverzeichnis fuer --report (Vorgabe: report/)")
-    p.add_argument("--report-archive", metavar="PFAD",
-                   help="Archiv fuer die Beobachtungsabdeckung des Berichts")
+                   help=("colorgramme and RMOB export from the event "
+                        "database"))
+    p.add_argument("--report-out", metavar="DIR", default="report",
+                   help="target directory for --report (default: report/)")
+    p.add_argument("--report-archive", metavar="PATH",
+                   help="archive for the observing time of the report")
     p.add_argument("--daily", nargs="?", const="",
                    metavar="EVENTS.DB",
-                   help="Tagesbericht als HTML schreiben")
-    p.add_argument("--daily-date", metavar="JJJJ-MM-TT",
-                   help="Tag fuer --daily (auch: heute, gestern; "
-                        "Vorgabe: letzter Tag mit Ereignissen)")
-    p.add_argument("--daily-out", metavar="DATEI",
-                   help="Zieldatei fuer --daily "
-                        "(Vorgabe: <report-out>/tagesbericht_<Datum>.html)")
+                   help="write the daily report as HTML")
+    p.add_argument("--daily-date", metavar="YYYY-MM-DD",
+                   help=("day for --daily (also: today, yesterday; default: "
+                        "last day with events)"))
+    p.add_argument("--daily-out", metavar="FILE",
+                   help=("target file for --daily (default: "
+                        "<report-out>/tagesbericht_<date>.html)"))
     p.add_argument("--daily-shots", type=int, default=0, metavar="N",
-                   help="Hoechstzahl eingebetteter Screenshots; gedeckelt "
-                        "bleiben die staerksten (Vorgabe: 0 = alle)")
+                   help=("maximum number of embedded screenshots; the "
+                        "strongest stay (default: 0 = all)"))
     p.add_argument("--daily-3d-snr", type=float, metavar="DB",
-                   help="ab diesem SNR bekommt ein Ereignis im Bericht eine "
-                        "raeumliche Ansicht zum Herunterladen; 0 schaltet "
-                        "diesen Ausloeser ab "
-                        "(Vorgabe aus [report] plot3d_min_snr: 16)")
-    p.add_argument("--daily-accent", metavar="FARBE",
-                   help="Kontrastfarbe des Berichts: orange, blau, gruen, "
-                        "rot, magenta, cyan, violett oder grau "
-                        "(Vorgabe aus [report] accent: orange)")
+                   help=("from this SNR on an event in the report gets a "
+                        "spatial view to download; 0 switches this trigger "
+                        "off (default from [report] plot3d_min_snr: 16)"))
+    p.add_argument("--daily-accent", metavar="COLOR",
+                   help=("accent color of the report: orange, blue, green, "
+                        "red, magenta, cyan, violet or gray (default from "
+                        "[report] accent: orange)"))
     p.add_argument("--daily-theme", choices=("dark", "light", "auto"),
-                   help="Farbschema des Berichts; auto folgt der Einstellung "
-                        "des Lesers (Vorgabe aus [report] theme: dark)")
+                   help=("color scheme of the report; auto follows the "
+                        "reader's setting (default from [report] theme: "
+                        "dark)"))
     p.add_argument("--daily-3d-ms", type=float, metavar="MS",
-                   help="zweiter Ausloeser fuer die raeumliche Ansicht: ab "
-                        "dieser Dauer, unabhaengig vom SNR; 0 schaltet ihn ab "
-                        "(Vorgabe aus [report] plot3d_min_ms: 1000)")
+                   help=("second trigger for the spatial view: from this "
+                        "duration on, regardless of the SNR; 0 switches it "
+                        "off (default from [report] plot3d_min_ms: 1000)"))
     p.add_argument("--daily-no-noise", action="store_true",
-                   help="beim Tagesbericht den Noise Floor nicht aus dem "
-                        "Archiv nachtragen")
+                   help=("do not fill in the noise floor from the archive "
+                        "for the daily report"))
     p.add_argument("--daily-no-audio", action="store_true",
-                   help="Tagesbericht ohne eingebettete Toene (halb so gross)")
+                   help=("daily report without embedded sounds (half the "
+                        "size)"))
     p.add_argument("--noise", nargs="?", const="",
-                   metavar="DATENBANK",
-                   help="Noise-Floor-Langzeitreihe auswerten")
-    p.add_argument("--noise-out", metavar="DATEI", default="noise.png",
-                   help="Zieldatei fuer --noise")
+                   metavar="DATABASE",
+                   help="evaluate the long-term noise floor series")
+    p.add_argument("--noise-out", metavar="FILE", default="noise.png",
+                   help="target file for --noise")
     p.add_argument("--noise-days", type=float, metavar="N",
-                   help="nur die letzten N Tage zeigen")
-    p.add_argument("--noise-scan", nargs="+", metavar="PFAD",
-                   help="Noise Floor nachtraeglich aus dem Archiv nachtragen")
+                   help="show only the last N days")
+    p.add_argument("--noise-scan", nargs="+", metavar="PATH",
+                   help=("fill in the noise floor from the archive "
+                        "afterwards"))
     p.add_argument("--stats", nargs="?", const="",
-                   metavar="DB", help="Statistik aus der Ereignisdatenbank")
+                   metavar="DB", help="statistics from the event database")
     p.add_argument("--make-icon", nargs="?", const="assets",
-                   metavar="VERZEICHNIS",
-                   help="Programmicon als PNG, ICNS und ICO schreiben "
-                        "(Vorgabe: assets/)")
-    p.add_argument("--make-app", nargs="?", const=".", metavar="ZIEL",
-                   help="Startobjekt zum Anklicken anlegen: unter macOS ein "
-                        ".app, unter Linux eine .desktop-Datei")
-    p.add_argument("--make-app-log", metavar="DATEI",
-                   help="Ausgabe des Startobjekts in diese Datei anhaengen "
-                        "(relativ zum Projektverzeichnis)")
+                   metavar="DIR",
+                   help=("write the program icon as PNG, ICNS and ICO "
+                        "(default: assets/)"))
+    p.add_argument("--make-app", nargs="?", const=".", metavar="TARGET",
+                   help=("create a launcher to click on: an .app on macOS, "
+                        "a .desktop file on Linux"))
+    p.add_argument("--make-app-log", metavar="FILE",
+                   help=("append the output of the launcher to this file "
+                        "(relative to the project directory)"))
     p.add_argument("--make-app-awake", action="store_true",
-                   help="Startobjekt haelt den Rechner wach, solange der "
-                        "Scanner laeuft (macOS: caffeinate -is)")
-    p.add_argument("--make-web-service", nargs="?", const="", metavar="ZIEL",
-                   help="Weboberflaeche als Hintergrunddienst anlegen, der "
-                        "mit der Anmeldung startet (macOS: LaunchAgent, "
-                        "Linux: systemd --user); laedt ihn nicht")
-    p.add_argument("--plot3d", nargs="?", const="best", metavar="WAS",
-                   help="Ereignis raeumlich darstellen: Ereignis-ID aus der "
-                        "Datenbank, ein UTC-Zeitpunkt, oder 'best' fuer das "
-                        "staerkste Ereignis")
+                   help=("the launcher keeps the computer awake while the "
+                        "scanner runs (macOS: caffeinate -is)"))
+    p.add_argument("--make-web-service", nargs="?", const="", metavar="TARGET",
+                   help=("create the web interface as a background service "
+                        "that starts at login (macOS: LaunchAgent, Linux: "
+                        "systemd --user); does not load it"))
+    p.add_argument("--plot3d", nargs="?", const="best", metavar="WHAT",
+                   help=("show an event in three dimensions: event ID from "
+                        "the database, a UTC time, or 'best' for the "
+                        "strongest event"))
     p.add_argument("--plot3d-span", default="auto", metavar="S",
-                   help="Laenge des Zeitfensters in Sekunden; 'auto' (Vorgabe) "
-                        "schneidet auf die Ausdehnung des Ereignisses zu")
+                   help=("length of the time window in seconds; 'auto' "
+                        "(default) crops to the extent of the event"))
     p.add_argument("--plot3d-pad", type=float, default=None, metavar="F",
-                   help="wie viel Umgebung der Zuschnitt mitnimmt, als "
-                        "Vielfaches der Ereignisausdehnung je Seite "
-                        "(Vorgabe: 1.0)")
+                   help=("how much surroundings the crop includes, as a "
+                        "multiple of the event extent per side (default: "
+                        "1.0)"))
     p.add_argument("--plot3d-full", action="store_true",
-                   help="ganzes Band statt des zugeschnittenen "
-                        "Frequenzausschnitts")
-    p.add_argument("--plot3d-view", metavar="HOEHE,DREHUNG",
-                   help="Blickwinkel in Grad (Vorgabe: 55,-62)")
+                   help="whole band instead of the cropped frequency range")
+    p.add_argument("--plot3d-view", metavar="ELEV,AZIM",
+                   help="viewing angle in degrees (default: 55,-62)")
     p.add_argument("--plot3d-dark", action="store_true",
-                   help="schwarzer Grund, weisse Schrift")
-    p.add_argument("--plot3d-out", metavar="DATEI", help="Zieldatei")
+                   help="black background, white text")
+    p.add_argument("--plot3d-out", metavar="FILE", help="target file")
     p.add_argument("--serve", nargs="?", const=0, type=int, metavar="PORT",
-                   help="Weboberflaeche fuers Heimnetz starten; laeuft neben "
-                        "dem Scanner und liest nur (Vorgabe aus [web] port: "
-                        "8143)")
-    p.add_argument("--serve-host", metavar="ADRESSE",
-                   help="Bindung der Weboberflaeche (Vorgabe aus [web] host)")
+                   help=("start the web interface for the home network; "
+                        "runs next to the scanner and only reads (default "
+                        "from [web] port: 8143)"))
+    p.add_argument("--serve-host", metavar="ADDRESS",
+                   help=("address the web interface binds to (default from "
+                        "[web] host)"))
     p.add_argument("--heading", action="store_true",
-                   help="Richtung zum Sender anzeigen und beenden")
+                   help="show the direction to the transmitter and exit")
     p.add_argument("--probe", action="store_true",
-                   help="angeschlossene RTL-Sticks pruefen und beenden")
+                   help="check the connected RTL dongles and exit")
     p.add_argument("--selftest", nargs="?", const=6.0, type=float, metavar="S",
-                   help="Signalkette ohne GUI pruefen und beenden")
+                   help="check the signal chain without GUI and exit")
     return p
 
 
@@ -217,7 +224,7 @@ def apply_args(cfg: Config, args: argparse.Namespace) -> None:
     if args.station:
         parts = [p.strip() for p in args.station.split(",")]
         if len(parts) not in (2, 3):
-            raise SystemExit("--station braucht BREITE,LAENGE[,HOEHE]")
+            raise SystemExit("--station needs LATITUDE,LONGITUDE[,ALTITUDE]")
         cfg.station.lat = float(parts[0])
         cfg.station.lon = float(parts[1])
         if len(parts) == 3:
@@ -230,8 +237,8 @@ def apply_args(cfg: Config, args: argparse.Namespace) -> None:
         cfg.adsb.calibrate = True
         cfg.adsb.calibrate_apply = args.calibrate_apply
         if not cfg.adsb.enabled:
-            raise SystemExit("--calibrate braucht --adsb: die Referenz sind "
-                             "die gerechneten Frequenzen bekannter Flugzeuge")
+            raise SystemExit(("--calibrate needs --adsb: the reference is "
+                             "the computed frequency of known aircraft"))
     if args.lo_offset is not None:
         cfg.radio.lo_offset = args.lo_offset
     # Eine halbe Koordinate ist der leiseste Fehler in der ganzen
@@ -240,10 +247,10 @@ def apply_args(cfg: Config, args: argparse.Namespace) -> None:
     lat, lon = cfg.station.lat, cfg.station.lon
     if (lat is None) != (lon is None):
         fehlt, da = ("lon", "lat") if lon is None else ("lat", "lon")
-        print(f"[station] {fehlt} fehlt, nur {da} ist gesetzt - eine halbe "
-              "Koordinate ist kein Standort und wird verworfen. Der "
-              "Berichtskopf zeigt dann keine Koordinaten, und der "
-              "Flugzeugabgleich erbt sie nicht.")
+        print((f"[station] {fehlt} is missing, only {da} is set - half a "
+              "coordinate is not a position and is ignored. The report "
+              "header then shows no coordinates, and aircraft matching "
+              "does not inherit them."))
 
     # Der Standort steht einmal unter [station]; ADS-B erbt ihn, wenn dort
     # nichts eigenes eingetragen ist - aber nur vollstaendig.  Sonst wanderte
@@ -262,7 +269,7 @@ def heading_text(cfg: Config) -> str | None:
     h = heading(Site(cfg.station.lat, cfg.station.lon,
                      cfg.station.alt or 0.0),
                 Site(cfg.adsb.tx_lat, cfg.adsb.tx_lon, cfg.adsb.tx_alt))
-    return h.text(cfg.station.beacon or "Sender")
+    return h.text(cfg.station.beacon or tr("transmitter"))
 
 
 def build_pipeline(cfg: Config, source_kind: str,
@@ -297,8 +304,8 @@ def build_pipeline(cfg: Config, source_kind: str,
     if cfg.adsb.enabled and detect:
         if not cfg.adsb.ready:
             raise SystemExit(
-                "ADS-B braucht den eigenen Standort: --station BREITE,LAENGE"
-                " (oder rx_lat/rx_lon in der Konfiguration)")
+                ("ADS-B needs your own position: --station "
+                "LATITUDE,LONGITUDE (or rx_lat/rx_lon in the configuration)"))
         from .adsb import AdsbSource, AircraftMatcher, Site
         pipe.adsb = AircraftMatcher(
             AdsbSource(cfg.adsb.source, cfg.adsb.interval, cfg.adsb.history),
@@ -361,11 +368,11 @@ def sim_paths(cfg: Config, args: argparse.Namespace) -> list[str]:
     notes = []
     if args.events is None and cfg.record.enabled:
         cfg.record.directory = SIM_EVENTS
-        notes.append(f"Simulator: Ereignisse nach {SIM_EVENTS}/, nicht in "
-                     "die echte Datenbank")
+        notes.append((f"Simulator: events go to {SIM_EVENTS}/, not into "
+                     "the real database"))
     if args.archive is None and cfg.archive.enabled:
         cfg.archive.directory = SIM_ARCHIVE
-        notes.append(f"Simulator: Archiv nach {SIM_ARCHIVE}/")
+        notes.append(f"Simulator: archive goes to {SIM_ARCHIVE}/")
     return notes
 
 
@@ -392,6 +399,10 @@ def main(argv: list[str] | None = None) -> int:
         from .selftest import run
         return run(args.selftest)
     cfg = Config.load(args.config)
+    try:
+        set_language(cfg.ui.language)
+    except ValueError as exc:
+        raise SystemExit(f"[ui] language: {exc}")
     apply_args(cfg, args)
 
     # Diese drei standen frueher vor dem Laden der Konfiguration und
@@ -425,8 +436,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.heading:
         text = heading_text(cfg)
         if text is None:
-            print("Kein Standort bekannt - --station BREITE,LAENGE angeben "
-                  "oder [station] in der Konfiguration setzen")
+            print(("No position known - give --station LATITUDE,LONGITUDE "
+                  "or set [station] in the configuration"))
             return 1
         print(text)
         return 0
@@ -462,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv[:1])
     app.setApplicationName("meteorscan")
-    app.setApplicationDisplayName("Meteor-Scanner")
+    app.setApplicationDisplayName("Meteor Scanner")
     app.setWindowIcon(app_icon(cfg.ui.icon))
     window = MainWindow(pipeline, cfg)
     pipeline.start()
@@ -474,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
     print(pipeline.describe(), flush=True)
     heading = heading_text(cfg)
     if heading:
-        print(f"Antenne auf {heading}", flush=True)
+        print(f"Antenna to {heading}", flush=True)
     return app.exec()
 
 
@@ -507,13 +518,13 @@ def run_make_icon(cfg: Config, target: str) -> int:
     folder = Path(target).expanduser()
     source = cfg.ui.icon or None
     if source and not Path(source).is_file():
-        print(f"{source} gibt es nicht")
+        print(f"{source} does not exist")
         return 1
 
     made = [write_png(folder / "icon.png", 512, source),
             write_icns(folder / "icon.icns", source),
             write_ico(folder / "icon.ico", source)]
-    print("Gezeichnet" if not source else f"Aus {source}")
+    print("Drawn" if not source else f"From {source}")
     for path in made:
         print(f"  {path}  ({path.stat().st_size / 1024:.0f} kB)")
     return 0
@@ -571,18 +582,18 @@ def run_make_web_service(cfg: Config, args) -> int:
     print(f"  {out}")
     if sys.platform == "darwin":
         domain = "gui/$(id -u)"
-        print("Einschalten:  launchctl bootstrap " + domain + f" {out}")
-        print("Neu starten:  launchctl kickstart -k " + domain + f"/{label}")
-        print("Abschalten:   launchctl bootout " + domain + f"/{label}")
+        print("Enable:    launchctl bootstrap " + domain + f" {out}")
+        print("Restart:   launchctl kickstart -k " + domain + f"/{label}")
+        print("Disable:   launchctl bootout " + domain + f"/{label}")
     else:
-        print("Einschalten:  systemctl --user daemon-reload && "
-              f"systemctl --user enable --now {label}")
-        print(f"Neu starten:  systemctl --user restart {label}")
-        print(f"Abschalten:   systemctl --user disable --now {label}")
-        print("Ohne Anmeldung starten:  loginctl enable-linger $USER")
+        print(("Enable:    systemctl --user daemon-reload && systemctl "
+              f"--user enable --now {label}"))
+        print(f"Restart:   systemctl --user restart {label}")
+        print(f"Disable:   systemctl --user disable --now {label}")
+        print("Start without login:  loginctl enable-linger $USER")
     if config is None:
-        print(f"Ohne Konfiguration: {args.config} war nicht zu finden - "
-              "der Dienst laeuft dann mit den Vorgabewerten")
+        print((f"Without configuration: {args.config} was not found - "
+              "the service then runs with the defaults"))
     return 0
 
 
@@ -593,7 +604,7 @@ def run_make_app(cfg: Config, args) -> int:
     from .bundle import make_launcher
 
     if cfg.ui.icon and not Path(cfg.ui.icon).is_file():
-        print(f"{cfg.ui.icon} gibt es nicht")
+        print(f"{cfg.ui.icon} does not exist")
         return 1
 
     # Die Konfiguration wird als absoluter Pfad hinterlegt: das Startobjekt
@@ -605,34 +616,34 @@ def run_make_app(cfg: Config, args) -> int:
         cfg.station.beacon,
         f"{cfg.radio.signal_freq / 1e6:.3f}".replace(".", ",") + " MHz") if t)
     out = make_launcher(args.make_app, config=config,
-                        comment=f"Meteor-Scatter-Empfang: {bake}"
-                                if bake else "Meteor-Scatter-Empfang",
+                        comment=f"Meteor scatter reception: {bake}"
+                                if bake else "Meteor scatter reception",
                         url=getattr(cfg.station, "url", "") or "",
                         icon=cfg.ui.icon or None, extra=extra,
                         log=args.make_app_log, awake=args.make_app_awake)
     print(f"  {out}")
-    print("Startet:  " + (" ".join(extra) if extra else "ohne weitere Schalter")
-          + (f"  (Konfiguration: {config})" if config else ""))
+    print("Starts:  " + (" ".join(extra) if extra else "without further options")
+          + (f"  (configuration: {config})" if config else ""))
     if args.make_app_log:
         target = Path(args.make_app_log)
         if not target.is_absolute():
             target = Path.cwd() / target
-        print(f"Protokoll: {target}  (wird angehaengt, nicht ueberschrieben)")
+        print(f"Log: {target}  (appended, not overwritten)")
     if args.make_app_awake:
         if sys.platform == "darwin":
-            print("Wachhalter: caffeinate -is, gebunden an den Scannerprozess")
+            print("Keep awake: caffeinate -is, tied to the scanner process")
         else:
-            print("Wachhalter: systemd-inhibit - ohne systemd wirkungslos")
+            print("Keep awake: systemd-inhibit - no effect without systemd")
     if not extra and cfg.source == "sim":
-        print("Achtung: ohne [source] in der Konfiguration und ohne "
-              "--source rtl laeuft der Simulator, nicht der Stick")
+        print(("Note: without [source] in the configuration and without "
+              "--source rtl the simulator runs, not the dongle"))
     if sys.platform == "darwin":
-        print("Zum Ausprobieren:  open " + str(out))
-        print("Fuer den Schreibtisch oder das Programmverzeichnis einfach "
-              "dorthin verschieben.")
+        print("To try it:  open " + str(out))
+        print(("For the desktop or the applications folder, simply move it "
+              "there."))
     if config is None:
-        print(f"Ohne Konfiguration: {args.config} war nicht zu finden - "
-              "das Startobjekt laeuft dann mit den Vorgabewerten")
+        print((f"Without configuration: {args.config} was not found - "
+              "the launcher then runs with the defaults"))
     return 0
 
 
@@ -652,7 +663,7 @@ def run_replay(cfg: Config, targets: list[str]) -> int:
     for target in targets:
         paths.extend(find_archives(target))
     if not paths:
-        print("Keine Archivdateien gefunden")
+        print("No archive files found")
         return 1
 
     detector = None
@@ -691,13 +702,13 @@ def run_replay(cfg: Config, targets: list[str]) -> int:
         counts.update(e.kind for e in found)
         total_rows += reader.rows
         seconds += reader.duration
-        print(f"{path}  {reader.rows:7d} Zeilen  {reader.duration/60:6.1f} min  "
-              f"{len(found):4d} Ereignisse")
+        print((f"{path}  {reader.rows:7d} rows  "
+              f"{reader.duration/60:6.1f} min  {len(found):4d} events"))
     if recorder is not None:
         recorder.close()
 
     hours = seconds / 3600.0
-    print(f"\n{total_rows} Zeilen, {hours:.2f} h ausgewertet")
+    print(f"\n{total_rows} rows, {hours:.2f} h evaluated")
     for kind, n in counts.most_common():
         print(f"  {kind:<12} {n:5d}   {n/max(hours,1e-9):6.1f}/h")
     return 0
@@ -714,39 +725,41 @@ def run_report(db_path: str, out_dir: str,
     try:
         counts = load(db_path)
     except FileNotFoundError:
-        print(f"{db_path} gibt es nicht")
+        print(f"{db_path} does not exist")
         return 1
     if not counts.days:
-        print("Keine Meteorereignisse in der Datenbank")
+        print("No meteor events in the database")
         return 0
 
     if archive_dir:
         table = from_archive(archive_dir)
         counts = counts.with_coverage(table)
         hours = sum(table.values())
-        print(f"Abdeckung aus dem Archiv: {hours:.2f} h in {len(table)} Stunden")
+        print((f"Coverage from the archive: {hours:.2f} h in "
+              f"{len(table)} hours"))
     else:
-        print("Ohne --report-archive gilt jeder Tag mit Ereignissen als "
-              "durchgehend beobachtet")
+        print(("Without --report-archive every day with events counts as "
+              "observed throughout"))
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    print(f"{counts.total} Ereignisse an {len(counts.days)} Tagen "
-          f"({', '.join(counts.kinds)})")
+    print((f"{counts.total} events on {len(counts.days)} days "
+          f"({', '.join(counts.kinds)})"))
     for year, month in counts.months():
         part = counts.month_slice(year, month)
         stem = f"{year:04d}-{month:02d}"
         png = write_colorgram(out / f"colorgramm_{stem}.png", part,
-                              title=f"Colorgramm {stem} - {part.total} Meteore")
+                              title=tr("Colorgramme {stem} - {total} "
+                                       "meteors", stem=stem, total=part.total))
         dat = write_monthly(out / monthly_filename(year, month), part)
         csv = write_hourly(out / f"stundenraten_{stem}.csv", part)
         best = int(part.matrix.max())
         peak_hour = int(part.matrix.sum(axis=0).argmax())
         observed = int(part.observed.sum())
         partial = int(((part.coverage > 0.05) & (part.coverage < 0.9)).sum())
-        print(f"  {stem}: {part.total} Meteore, Maximum {best}/h, "
-              f"aktivste Stunde {peak_hour:02d} UTC, "
-              f"{observed} Stunden beobachtet ({partial} davon nur teilweise)")
+        print((f"  {stem}: {part.total} meteors, maximum {best}/h, "
+              f"busiest hour {peak_hour:02d} UTC, {observed} hours "
+              f"observed ({partial} of them only partly)"))
         for path in (png, dat, csv):
             print(f"     {path}")
     return 0
@@ -766,15 +779,16 @@ def run_plot3d(cfg: Config, args) -> int:
     archive = args.report_archive or (cfg.archive.directory
                                       if cfg.archive.enabled else "archive")
     if not Path(archive).exists():
-        print(f"Kein Archiv unter {archive} - die raeumliche Ansicht braucht "
-              "das Spektrogramm-Archiv, im Ereignisordner steht nur die Spur")
+        print((f"No archive under {archive} - the spatial view needs the "
+              "spectrogram archive, the event folder only holds the "
+              "track"))
         return 1
 
     spec = args.plot3d
     row = None
     if spec == "best" or spec.isdigit():
         if not db_path.exists():
-            print(f"{db_path} gibt es nicht")
+            print(f"{db_path} does not exist")
             return 1
         db = sqlite3.connect(db_path)
         db.row_factory = sqlite3.Row
@@ -788,15 +802,15 @@ def run_plot3d(cfg: Config, args) -> int:
                              (int(spec),)).fetchone()
         db.close()
         if row is None:
-            print(f"Kein Ereignis zu '{spec}' gefunden")
+            print(f"No event found for '{spec}'")
             return 1
         centre = row["t_start"] + row["duration"] / 2.0
     else:
         try:
             stamp = datetime.fromisoformat(spec)
         except ValueError:
-            print("--plot3d braucht eine Ereignis-ID, einen UTC-Zeitpunkt "
-                  "(JJJJ-MM-TTTHH:MM:SS) oder 'best'")
+            print(("--plot3d needs an event ID, a UTC time "
+                  "(YYYY-MM-DDTHH:MM:SS) or 'best'"))
             return 1
         if stamp.tzinfo is None:
             stamp = stamp.replace(tzinfo=timezone.utc)
@@ -808,7 +822,7 @@ def run_plot3d(cfg: Config, args) -> int:
             a, b = (float(v) for v in args.plot3d_view.split(","))
             view = (a, b)
         except ValueError:
-            raise SystemExit("--plot3d-view braucht HOEHE,DREHUNG")
+            raise SystemExit("--plot3d-view needs ELEVATION,AZIMUTH")
 
     # Fenster bestimmen.  Zeit und Frequenz getrennt: wer die Zeitspanne von
     # Hand setzt, will deshalb noch lange nicht das ganze Band sehen - und
@@ -829,13 +843,13 @@ def run_plot3d(cfg: Config, args) -> int:
         if not args.plot3d_full and args.bw is None:
             bw, band_fit = width, True
     elif args.plot3d_pad is not None:
-        print("--plot3d-pad wirkt nur bei einer Ereignis-ID oder 'best' - "
-              "ein blosser Zeitpunkt hat keine Ausdehnung")
+        print(("--plot3d-pad only works with an event ID or 'best' - a bare "
+              "time has no extent"))
     if not auto:
         try:
             span = float(args.plot3d_span)
         except ValueError:
-            raise SystemExit("--plot3d-span braucht Sekunden oder 'auto'")
+            raise SystemExit("--plot3d-span needs seconds or 'auto'")
 
     try:
         times, power, freqs = window3d(archive, centre, span, bw, f_center)
@@ -865,22 +879,24 @@ def run_plot3d(cfg: Config, args) -> int:
     shown = times[-1] - times[0]
     # Beide Achsen einzeln benennen: "zugeschnitten" ueber einem Bild, das
     # das ganze Band zeigt, waere schlicht falsch.
-    cut = {(True, True): "auf das Ereignis zugeschnitten",
-           (True, False): "Zeit auf das Ereignis zugeschnitten",
-           (False, True): "Band auf das Ereignis zugeschnitten",
-           (False, False): "festes Fenster"}[(time_fit, band_fit)]
+    cut = {(True, True): tr("cropped to the event"),
+           (True, False): tr("time cropped to the event"),
+           (False, True): tr("band cropped to the event"),
+           (False, False): tr("fixed window")}[(time_fit, band_fit)]
     if row is not None and not band_fit and bw is not None:
-        cut += ", Band von Hand um das Ereignis"
+        cut += tr(", band set by hand around the event")
     render3d(out, times, power, freqs, title=title, mark=mark, view=view,
              dark=args.plot3d_dark,
              floor=floor3d(archive, centre, bw, f_center),
              colormap=args.colormap or "inferno",
              t_zero=centre,
-             subtitle=f"{shown:.1f} s x {freqs[-1] - freqs[0]:.0f} Hz aus dem "
-                      f"Archiv ({cut}), {len(times)} Zeilen x {len(freqs)} "
-                      f"Bins; Hoehe ist der Abstand zum Noise Floor")
-    print(f"{len(times)} Zeilen x {len(freqs)} Bins ueber {shown:.1f} s "
-          f"und {freqs[-1] - freqs[0]:.0f} Hz ({cut})")
+             subtitle=tr("{shown:.1f} s x {x:.0f} Hz from the archive "
+                         "({cut}), {times} rows x {freqs} bins; height is "
+                         "the distance to the noise floor", shown=shown,
+                         x=freqs[-1] - freqs[0], cut=cut, times=len(times),
+                         freqs=len(freqs)))
+    print((f"{len(times)} rows x {len(freqs)} bins over {shown:.1f} s "
+          f"and {freqs[-1] - freqs[0]:.0f} Hz ({cut})"))
     print(f"  {out}")
     return 0
 
@@ -916,8 +932,8 @@ def run_daily(cfg: Config, args) -> int:
             try:
                 day = date.fromisoformat(args.daily_date)
             except ValueError:
-                raise SystemExit("--daily-date braucht JJJJ-MM-TT, "
-                                 "heute oder gestern")
+                raise SystemExit(("--daily-date needs YYYY-MM-DD, today or "
+                                 "yesterday"))
 
     archive = args.report_archive
     if archive is None and cfg.archive.enabled:
@@ -940,20 +956,20 @@ def run_daily(cfg: Config, args) -> int:
             added, hours = scan_archive(archive, datenbank, cfg.noise,
                                         t0=start, t1=start + 86400.0)
             if added:
-                print(f"Noise Floor: {added} Abschnitte aus "
-                      f"{hours/3600:.1f} h Archiv nachgetragen", flush=True)
+                print((f"Noise floor: added {added} sections from "
+                      f"{hours/3600:.1f} h of archive"), flush=True)
 
     try:
         report = collect_daily(datenbank, day, archive)
     except FileNotFoundError:
-        print(f"{datenbank} gibt es nicht")
+        print(f"{datenbank} does not exist")
         return 1
     except ValueError as exc:
         print(exc)
         return 1
 
     if not report.rows:
-        print(f"Keine Ereignisse am {report.day.isoformat()}")
+        print(f"No events on {report.day.isoformat()}")
         return 0
 
     if args.daily_out:
@@ -966,8 +982,8 @@ def run_daily(cfg: Config, args) -> int:
     plot3d_ms = (args.daily_3d_ms if args.daily_3d_ms is not None
                  else cfg.report.plot3d_min_ms)
     if (plot3d_snr > 0 or plot3d_ms > 0) and report.archive_dir is None:
-        print("Ohne Archiv gibt es keine raeumlichen Ansichten im Bericht - "
-              "mit --report-archive PFAD kommen sie dazu")
+        print(("Without an archive there are no spatial views in the report "
+              "- add them with --report-archive PATH"))
     write_daily(out, report, cfg.station, colormap=cfg.ui.colormap,
                 max_shots=args.daily_shots, audio=not args.daily_no_audio,
                 plot3d_min_snr=plot3d_snr, plot3d_min_ms=plot3d_ms,
@@ -977,16 +993,18 @@ def run_daily(cfg: Config, args) -> int:
                 signal_freq=cfg.radio.signal_freq)
 
     rate = report.rate
-    print(f"{report.day.isoformat()}: {len(report.meteors)} Meteore, "
-          f"{len(report.rejected)} aussortiert, "
-          f"{report.observed_hours:.1f} h Messzeit"
+    print((f"{report.day.isoformat()}: {len(report.meteors)} meteors, "
+          f"{len(report.rejected)} rejected, "
+          f"{report.observed_hours:.1f} h of observation")
           + (f", {rate:.1f}/h" if rate else ""))
     if archive is None:
-        print("Messzeit geschaetzt - mit --report-archive wird sie gemessen")
+        print(("Observing time estimated - with --report-archive it is "
+              "measured"))
     missing = sum(1 for r in report.meteors if r.shot is None)
     if missing:
-        print(f"{missing} Ereignisse ohne Bild - die Pfade in der Datenbank "
-              "sind relativ zum damaligen Arbeitsverzeichnis")
+        print((f"{missing} events without image - the paths in the "
+              "database are relative to the working directory of that "
+              "time"))
     print(f"  {out}  ({out.stat().st_size / 1e6:.1f} MB)")
     return 0
 
@@ -997,14 +1015,14 @@ def run_stats(db_path: str) -> int:
     from pathlib import Path
 
     if not Path(db_path).exists():
-        print(f"{db_path} gibt es nicht")
+        print(f"{db_path} does not exist")
         return 1
     db = sqlite3.connect(db_path)
     rows = db.execute(
         "SELECT substr(utc, 1, 13) AS h, kind, COUNT(*) FROM events"
         " GROUP BY h, kind ORDER BY h").fetchall()
     if not rows:
-        print("Keine Ereignisse in der Datenbank")
+        print("No events in the database")
         return 0
 
     kinds = sorted({k for _, k, _ in rows})
@@ -1012,7 +1030,7 @@ def run_stats(db_path: str) -> int:
     for hour, kind, n in rows:
         per_hour.setdefault(hour, {})[kind] = n
 
-    head = "Stunde (UTC)   " + "".join(f"{k:>12}" for k in kinds) + "   Summe"
+    head = "Hour (UTC)     " + "".join(f"{k:>12}" for k in kinds) + "   Total"
     print(head)
     print("-" * len(head))
     totals = {k: 0 for k in kinds}
@@ -1029,7 +1047,7 @@ def run_stats(db_path: str) -> int:
                       ("underdense", "overdense", "head_echo"))
         print(f"{line}{total:>8}   {'#' * min(meteors, 60)}")
     print("-" * len(head))
-    summary = f"{'Summe':<15}" + "".join(f"{totals[k]:>12}" for k in kinds)
+    summary = f"{'Total':<15}" + "".join(f"{totals[k]:>12}" for k in kinds)
     print(f"{summary}{sum(totals.values()):>8}")
     db.close()
     return 0
@@ -1042,58 +1060,61 @@ def run_noise(db_path: str, out_path: str, days: float | None) -> int:
     from .report import noise as noisereport
 
     if not Path(db_path).exists():
-        print(f"{db_path} gibt es nicht")
+        print(f"{db_path} does not exist")
         return 1
     series = noisereport.load(db_path)
     if series.empty:
-        print("Keine Noise-Floor-Daten in der Datenbank.\n"
-              "Der Scanner schreibt sie im Betrieb mit; aus einem "
-              "vorhandenen Archiv holt sie --noise-scan ARCHIV.")
+        print(("No noise floor data in the database.\n"
+              "The scanner writes it while running; --noise-scan ARCHIVE "
+              "fetches it from an existing archive."))
         return 1
     if days:
         series = series.last_days(days)
         if series.empty:
-            print(f"In den letzten {days:g} Tagen wurde nichts gemessen")
+            print(f"Nothing was measured in the last {days:g} days")
             return 1
 
     start, end = series.span
-    print(f"{start:%Y-%m-%d %H:%M} bis {end:%Y-%m-%d %H:%M} UTC   "
-          f"{len(series)} Abschnitte, {series.hours:.1f} h gemessen")
+    print((f"{start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC   "
+          f"{len(series)} sections, {series.hours:.1f} h measured"))
     quiet, quiet_at = series.quietest
     loud, loud_at = series.loudest
-    print(f"  Median          {series.median_db:8.2f} dBFS")
-    print(f"  ruhigste Minute {quiet:8.2f} dBFS  ({quiet_at:%d.%m. %H:%M} UTC)")
-    print(f"  lauteste Minute {loud:8.2f} dBFS  ({loud_at:%d.%m. %H:%M} UTC)")
-    print(f"  Spanne          {loud - quiet:8.2f} dB")
-    print(f"  Impulse         {series.impulses.mean():8.2f} je Minute "
-          f"im Mittel")
+    print(f"  median          {series.median_db:8.2f} dBFS")
+    print((f"  quietest minute {quiet:8.2f} dBFS  "
+          f"({quiet_at:%Y-%m-%d %H:%M} UTC)"))
+    print((f"  loudest minute  {loud:8.2f} dBFS  "
+          f"({loud_at:%Y-%m-%d %H:%M} UTC)"))
+    print(f"  span            {loud - quiet:8.2f} dB")
+    print((f"  impulses        {series.impulses.mean():8.2f} per minute "
+          "on average"))
     hot = series.hot_bins()
     if hot:
-        print("  Stoerlinien (immer im selben Bin):")
+        print("  Interference lines (always in the same bin):")
         for freq, count, level in hot:
-            print(f"    {freq:+8.1f} Hz  in {count} von {len(series)} "
-                  f"Abschnitten, im Mittel {level:.1f} dB ueber dem "
-                  f"Noise Floor")
+            print((f"    {freq:+8.1f} Hz  in {count} of {len(series)} "
+                  f"sections, on average {level:.1f} dB above the noise "
+                  "floor"))
     else:
-        print("  Stoerlinien       keine - das Maximum wandert, wie es bei "
-              "reinem Rauschen soll")
+        print(("  interference lines  none - the maximum wanders, as it "
+              "should for pure noise"))
     # Die Steigung ueber weniger als drei Tage sagt nichts: ein einziger
     # verregneter Nachmittag kippt sie um mehrere dB je Tag.
     if series.hours >= 72.0:
         drift = series.drift_db_per_day()
-        print(f"  Drift           {drift:+8.3f} dB je Tag  "
-              f"({drift * 30:+.1f} dB im Monat)")
+        print((f"  drift           {drift:+8.3f} dB per day  "
+              f"({drift * 30:+.1f} dB per month)"))
     else:
-        print("  Drift             (braucht mindestens drei Tage Messzeit)")
+        print("  drift             (needs at least three days of data)")
     for stamp, before, after in series.gain_changes():
-        print(f"  Achtung: Verstaerkung {before:.1f} -> {after:.1f} dB am "
-              f"{stamp:%d.%m. %H:%M} - Werte davor und danach sind nicht "
-              f"vergleichbar")
+        print((f"  Note: gain {before:.1f} -> {after:.1f} dB on "
+              f"{stamp:%Y-%m-%d %H:%M} - values before and after are "
+              "not comparable"))
 
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     noisereport.write(out, series,
-                      f"Noise Floor {start:%d.%m.%Y} bis {end:%d.%m.%Y}")
+                      tr("Noise Floor {start:%Y-%m-%d} to {end:%Y-%m-%d}",
+                         start=start, end=end))
     print(f"\n  {out}  ({out.stat().st_size / 1024:.0f} kB)")
     return 0
 
@@ -1114,30 +1135,30 @@ def run_noise_scan(cfg: Config, targets: list[str]) -> int:
     db_path = Path(cfg.record.directory) / "events.db"
     found = [path for target in targets for path in find_archives(target)]
     if not found:
-        print("Kein Archiv unter " + ", ".join(targets))
+        print("No archive under " + ", ".join(targets))
         return 1
 
-    print(f"Noise Floor nach {db_path}  ({len(found)} Archivdatei"
-          f"{'en' if len(found) != 1 else ''})")
+    print((f"Noise floor to {db_path}  ({len(found)} archive "
+          f"file{'en' if len(found) != 1 else ''})"))
     t0 = time.perf_counter()
     total = 0
     for target in targets:
         written, _ = scan_archive(
             target, db_path, cfg.noise,
             progress=lambda p, rows, n, floor:
-                print(f"  {p}  {rows:7d} Zeilen -> {n:4d} Abschnitte, "
-                      f"zuletzt {floor:7.2f} dBFS", flush=True))
+                print((f"  {p}  {rows:7d} rows -> {n:4d} sections, last "
+                      f"{floor:7.2f} dBFS"), flush=True))
         total += written
     dt = time.perf_counter() - t0
     if not total:
         # Nicht dasselbe wie "kein Archiv": hier lag schon alles vor.  Die
         # frueher gemeinsame Meldung schickte einen auf die Suche nach einem
         # Pfadfehler, den es gar nicht gab.
-        print(f"Nichts nachzutragen - die Reihe deckt diese "
-              f"{len(found)} Archivdateien bereits ab ({dt:.1f} s)")
+        print(("Nothing to add - the series already covers these "
+              f"{len(found)} archive files ({dt:.1f} s)"))
     else:
-        print(f"\n{total} Abschnitte in {dt:.1f} s")
-    print(f"Zeichnen mit:  python -m meteorscan --noise {db_path}")
+        print(f"\n{total} sections in {dt:.1f} s")
+    print(f"Draw it with:  python -m meteorscan --noise {db_path}")
     return 0
 
 
@@ -1152,10 +1173,10 @@ def run_headless(pipeline: Pipeline, heading: str | None = None) -> int:
     # Abbruch waere der Puffer verloren.
     print(pipeline.describe(), flush=True)
     if heading:
-        print(f"Antenne auf {heading}", flush=True)
+        print(f"Antenna to {heading}", flush=True)
     if pipeline.recorder is not None:
-        print(f"Ereignisse -> {pipeline.recorder.root}/", flush=True)
-    print("Abbruch mit Strg-C", flush=True)
+        print(f"Events -> {pipeline.recorder.root}/", flush=True)
+    print("Stop with Ctrl-C", flush=True)
     pipeline.start()
     seen = 0
     floor = 0.0
@@ -1188,42 +1209,45 @@ def run_headless(pipeline: Pipeline, heading: str | None = None) -> int:
     finally:
         pipeline.stop()
         st = pipeline.get_stats()
-        print(f"{st.events_total} Ereignisse, {st.events_written} aufgezeichnet, "
-              f"{st.blocks_in} Bloecke ({st.blocks_dropped} verworfen), "
-              f"{st.frames_out} Zeilen", flush=True)
+        print((f"{st.events_total} events, {st.events_written} recorded, "
+              f"{st.blocks_in} blocks ({st.blocks_dropped} dropped), "
+              f"{st.frames_out} rows"), flush=True)
         if st.restarts:
-            print(f"Quelle {st.restarts}x neu gestartet")
+            print(f"Source restarted {st.restarts}x")
         if pipeline.adsb is not None:
             src = pipeline.adsb.source
-            print(f"ADS-B: {st.aircraft_matched} Ereignisse zugeordnet, "
-                  f"{src.updates} Abfragen, {src.errors} Fehler"
+            print((f"ADS-B: {st.aircraft_matched} events matched, "
+                  f"{src.updates} queries, {src.errors} errors")
                   + (f" ({src.last_error})" if src.last_error else ""))
         if pipeline.calibrator is not None:
             print(pipeline.calibrator.describe())
             offset = pipeline.calibrator.offset_hz
             if offset is not None and not pipeline.calibrate_apply:
-                print(f"  -> kuenftig mit --lo-offset {offset:.1f} starten")
+                print((f"  -> start with --lo-offset {offset:.1f} from "
+                      "now on"))
         archive = pipeline.archive
         if archive is not None:
             notes = []
             if archive.clipped_high:
-                notes.append(f"{archive.clipped_high} Werte oben abgeschnitten")
+                notes.append((f"{archive.clipped_high} values clipped at "
+                             "the top"))
             if archive.dropped:
-                notes.append(f"{archive.dropped} Zeilen NICHT geschrieben")
+                notes.append(f"{archive.dropped} rows NOT written")
             if archive.errors:
-                notes.append(f"{archive.errors} Schreibfehler ({archive.last_error})")
+                notes.append((f"{archive.errors} write errors "
+                             f"({archive.last_error})"))
             if archive.disabled:
-                notes.append("ARCHIV ABGESCHALTET")
+                notes.append("ARCHIVE DISABLED")
             note = (", " + ", ".join(notes)) if notes else ""
-            print(f"Archiv: {archive.rows} Zeilen, {archive.bytes/1e6:.1f} MB"
-                  f"{note}")
+            print((f"Archive: {archive.rows} rows, "
+                  f"{archive.bytes/1e6:.1f} MB{note}"))
         noise = pipeline.noise
         if noise is not None and noise.written and noise.last is not None:
             last = noise.last
-            print(f"Noise Floor: {noise.written} Abschnitte, zuletzt "
+            print((f"Noise floor: {noise.written} sections, last "
                   f"{last.floor_db:.2f} dBFS ({last.spread_db:.2f} dB "
-                  f"Spanne, {last.impulses:.1f} Impulse/min) -> "
-                  f"{noise.path}")
+                  f"span, {last.impulses:.1f} impulses/min) -> "
+                  f"{noise.path}"))
     return 0
 
 

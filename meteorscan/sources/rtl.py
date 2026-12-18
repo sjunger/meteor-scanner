@@ -70,7 +70,8 @@ class RtlSdrSource(Source):
     def _enable_bias_tee(self) -> None:
         tool = find_tool("rtl_biast")
         if tool is None:
-            self._stderr.append("rtl_biast nicht gefunden - Bias-T bleibt aus")
+            self._stderr.append(("rtl_biast not found - the bias tee stays "
+                                "off"))
             return
         subprocess.run([tool, "-d", str(self.cfg.device_index), "-b", "1"],
                        capture_output=True, check=False)
@@ -91,10 +92,11 @@ class RtlSdrSource(Source):
             import sys
             hint = {"darwin": "brew install rtl-sdr",
                     "linux": "sudo apt install rtl-sdr",
-                    "win32": "rtl-sdr-Binaries entpacken und in den PATH "
-                             "legen, Treiber mit Zadig auf WinUSB stellen",
-                    }.get(sys.platform, "das rtl-sdr-Paket installieren")
-            raise RuntimeError(f"rtl_sdr nicht gefunden. Hier hilft: {hint}")
+                    "win32": ("unpack the rtl-sdr binaries and put them "
+                             "into the PATH, set the driver to WinUSB with "
+                             "Zadig"),
+                    }.get(sys.platform, "install the rtl-sdr package")
+            raise RuntimeError(f"rtl_sdr not found. This helps: {hint}")
         if self.cfg.bias_tee:
             self._enable_bias_tee()
 
@@ -118,7 +120,7 @@ class RtlSdrSource(Source):
                         if self._stop.is_set():
                             return          # regulaeres Beenden
                         raise RuntimeError(
-                            "rtl_sdr beendet: " + " | ".join(self._stderr))
+                            "rtl_sdr exited: " + " | ".join(self._stderr))
                     got += chunk
                 # uint8 offset binary -> komplex, zentriert auf 0
                 iq = np.frombuffer(raw, dtype=np.uint8).astype(np.float32)
@@ -171,7 +173,7 @@ class RtlSdrSource(Source):
                 return
             except subprocess.TimeoutExpired:
                 continue
-        self._stderr.append("rtl_sdr reagiert nicht - SIGKILL")
+        self._stderr.append("rtl_sdr does not respond - SIGKILL")
         proc.kill()
         proc.wait(timeout=2.0)
 
@@ -180,7 +182,7 @@ def probe_devices() -> str:
     """Kurzer Hardware-Check ueber ``rtl_test``."""
     tool = find_tool("rtl_test")
     if tool is None:
-        return "rtl_test nicht gefunden (brew install rtl-sdr)"
+        return "rtl_test not found (brew install rtl-sdr)"
     proc = subprocess.run([tool, "-t"], capture_output=True, text=True,
                           timeout=15, check=False)
     return (proc.stdout + proc.stderr).strip()

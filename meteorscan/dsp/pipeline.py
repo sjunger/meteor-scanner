@@ -78,7 +78,8 @@ class Pipeline:
         self.cfg = cfg
         factor = int(round(source.sample_rate / cfg.decim_rate))
         if factor < 1:
-            raise ValueError("decim_rate ist hoeher als die Samplerate der Quelle")
+            raise ValueError(("decim_rate is higher than the sample rate of "
+                             "the source"))
         self.decim_factor = factor
         self.ddc = Ddc(source.sample_rate, shift, factor, cfg.taps_per_phase)
         self.sample_rate = self.ddc.sample_rate_out
@@ -250,8 +251,8 @@ class Pipeline:
         self._calibrated = True
         with self._lock:
             self.stats.lo_offset_hz = offset
-        self._note(f"Oszillatorfehler {offset:+.1f} Hz "
-                   f"({self.calibrator.ppm:+.3f} ppm) herausgerechnet")
+        self._note((f"Oscillator error {offset:+.1f} Hz "
+                   f"({self.calibrator.ppm:+.3f} ppm) corrected"))
 
     def recent_events(self, since: float = 0.0) -> list[Event]:
         with self._lock:
@@ -276,23 +277,24 @@ class Pipeline:
             stalled = self.stats.stalled
         if not stalled:
             if was_stalled:
-                self._note(f"Quelle liefert wieder (nach {age:.1f} s Pause)")
+                self._note(("Source delivers again (after a pause of "
+                           f"{age:.1f} s)"))
                 self._restart_delay = self.watchdog.restart_delay
             return
         if was_stalled is False:
-            self._note(f"Quelle liefert seit {age:.1f} s nichts mehr")
+            self._note(f"Source has delivered nothing for {age:.1f} s")
             self._next_restart = now + self._restart_delay
         if not self.watchdog.auto_restart or now < self._next_restart:
             return
         self._restart_source()
 
     def _restart_source(self) -> None:
-        self._note("Quelle wird neu gestartet")
+        self._note("Restarting the source")
         try:
             self.source.stop()
             self.source.start(self._on_samples)
         except Exception as exc:                      # pragma: no cover
-            self._note(f"Neustart fehlgeschlagen: {exc!r}")
+            self._note(f"Restart failed: {exc!r}")
         else:
             self._last_data = time.time()
         with self._lock:
@@ -340,7 +342,8 @@ class Pipeline:
             return self.stats.snapshot()
 
     def describe(self) -> str:
-        return (f"{self.source.describe()} -> /{self.decim_factor} = "
+        return ((f"{self.source.describe()} -> /{self.decim_factor} = "
                 f"{self.sample_rate/1e3:.3f} kS/s | "
-                f"nfft={self.cfg.nfft} ({self.spectrograph.bin_width:.2f} Hz/Bin) | "
-                f"{self.sample_rate/self.cfg.hop:.1f} Zeilen/s")
+                f"nfft={self.cfg.nfft} "
+                f"({self.spectrograph.bin_width:.2f} Hz/bin) | "
+                f"{self.sample_rate/self.cfg.hop:.1f} rows/s"))

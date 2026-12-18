@@ -19,6 +19,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..i18n import language, tr
+
 # WGS84
 _A = 6_378_137.0
 _F = 1.0 / 298.257223563
@@ -45,7 +47,7 @@ class Site:
 #: Mittlerer Erdradius fuer die Kurs- und Entfernungsrechnung.
 R_EARTH = 6_371_008.8
 
-_COMPASS = ("N", "NNO", "NO", "ONO", "O", "OSO", "SO", "SSO",
+_COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
             "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
 
 
@@ -60,12 +62,16 @@ class Heading:
 
     @property
     def compass(self) -> str:
-        return _COMPASS[int((self.azimuth % 360.0) / 22.5 + 0.5) % 16]
+        point = _COMPASS[int((self.azimuth % 360.0) / 22.5 + 0.5) % 16]
+        # German writes east as O (Ost); nothing else differs.
+        return point.replace("E", "O") if language() == "de" else point
 
     def text(self, name: str = "GRAVES") -> str:
-        return (f"{name} {self.azimuth:.1f} Grad ({self.compass}), "
-                f"{self.distance_km:.0f} km, Streupunkt {self.elevation:.0f} "
-                f"Grad hoch")
+        return (tr("{name} {azimuth:.1f} deg ({compass}), "
+                   "{distance_km:.0f} km, scattering point {elevation:.0f} "
+                   "deg high", name=name, azimuth=self.azimuth,
+                   compass=self.compass, distance_km=self.distance_km,
+                   elevation=self.elevation))
 
 
 def bearing_deg(frm: "Site", to: "Site") -> float:

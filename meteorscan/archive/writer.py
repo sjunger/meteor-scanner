@@ -30,12 +30,12 @@ class ArchiveConflict(RuntimeError):
     def __init__(self, path, schief) -> None:
         self.path = path
         self.schief = schief
-        teile = ", ".join(f"{f}: vorhanden {a}, jetzt {b}"
+        teile = ", ".join(f"{f}: found {a}, now {b}"
                           for f, a, b in schief)
         super().__init__(
-            f"{path} gehoert zu einer anderen Aufnahme ({teile}). "
-            "Laeuft ein zweiter Scanner auf dasselbe Archivverzeichnis? "
-            "Jede Instanz braucht ein eigenes.")
+            (f"{path} belongs to a different recording ({teile}). Is a "
+            "second scanner writing to the same archive directory? "
+            "Every instance needs its own."))
 
 
 class ArchiveWriter:
@@ -110,7 +110,7 @@ class ArchiveWriter:
                 self.disabled = True
                 self._buf.clear()
                 self._close_file()
-                print(f"[archiv] abgeschaltet: {exc}", flush=True)
+                print(f"[archive] disabled: {exc}", flush=True)
             except Exception as exc:
                 # Der Thread darf hieran nicht sterben: sonst laeuft der
                 # Scanner scheinbar normal weiter und niemand merkt, dass
@@ -127,8 +127,8 @@ class ArchiveWriter:
                 self._hour = None
                 if self.errors >= self.max_errors:
                     self.disabled = True
-                    print(f"[archiv] nach {self.errors} Fehlern abgeschaltet: "
-                          f"{self.last_error}", flush=True)
+                    print((f"[archive] disabled after {self.errors} "
+                          f"errors: {self.last_error}"), flush=True)
 
     def _append(self, timestamp: float, power_db: np.ndarray) -> None:
         frame = SpectrumFrame(power_db, timestamp, self.freqs)

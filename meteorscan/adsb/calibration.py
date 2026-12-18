@@ -89,8 +89,8 @@ class Calibrator:
 
     def describe(self) -> str:
         if not self.ready:
-            return (f"Kalibrierung: {self.count} von {self.min_samples} "
-                    f"Flugzeugechos gesammelt")
-        return (f"Oszillatorfehler {self.offset_hz:+.1f} Hz "
-                f"({self.ppm:+.3f} ppm), Streuung {self.spread_hz:.1f} Hz, "
-                f"aus {self.count} Flugzeugechos")
+            return ((f"Calibration: {self.count} of {self.min_samples} "
+                    "aircraft echoes collected"))
+        return ((f"Oscillator error {self.offset_hz:+.1f} Hz "
+                f"({self.ppm:+.3f} ppm), spread {self.spread_hz:.1f} "
+                f"Hz, from {self.count} aircraft echoes"))

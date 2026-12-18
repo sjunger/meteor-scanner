@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..i18n import tr
 from ..ui import colormaps
 from .counts import HourlyCounts
 
@@ -63,10 +64,10 @@ def write(path, counts: HourlyCounts, title: str = "",
                       extent=[0, 24, len(counts.days), 0])
 
     ax.set_xticks(np.arange(0, 25, 2))
-    ax.set_xlabel("Stunde (UTC)")
+    ax.set_xlabel(tr("Hour (UTC)"))
     ax.set_yticks(np.arange(len(counts.days)) + 0.5)
-    ax.set_yticklabels([d.strftime("%d.%m.") for d in counts.days], fontsize=8)
-    ax.set_ylabel("Tag")
+    ax.set_yticklabels([d.strftime(tr("%d %b")) for d in counts.days], fontsize=8)
+    ax.set_ylabel(tr("Day"))
     ax.grid(which="both", color="#ffffff30", linewidth=0.4)
 
     # Zahlen eintragen, solange das Gitter uebersichtlich bleibt
@@ -88,15 +89,18 @@ def write(path, counts: HourlyCounts, title: str = "",
                                    zorder=5, clip_on=False))
 
     bar = fig.colorbar(image, ax=ax, pad=0.02)
-    bar.set_label("Meteore je Stunde", color=ink)
+    bar.set_label(tr("Meteors per hour"), color=ink)
     bar.ax.tick_params(colors=ink)
     bar.outline.set_edgecolor("#2a2e36" if dark else "#d4d9e1")
     if not counts.observed.all():
-        ax.text(0.995, -0.055, "grau = nicht beobachtet", transform=ax.transAxes,
-                ha="right", va="top", fontsize=8,
-                color=leer if dark else "#8b93a0")
-    ax.set_title(title or f"Colorgramm - {counts.total} Ereignisse "
-                          f"({', '.join(counts.kinds)})", fontsize=10)
+        # Abstand in Punkt, nicht als Anteil der Achsenhoehe: bei wenigen
+        # Tagen laege der Hinweis sonst auf den Stundenzahlen.
+        ax.annotate(tr("gray = not observed"), xy=(1.0, 0.0),
+                    xycoords="axes fraction", xytext=(0, -22),
+                    textcoords="offset points", ha="right", va="top",
+                    fontsize=8, color=leer if dark else "#8b93a0")
+    ax.set_title(title or tr("Colorgramme - {total} events ({x})",
+                             total=counts.total, x=', '.join(counts.kinds)), fontsize=10)
     fig.tight_layout()
     fig.savefig(path, format=fmt, facecolor=fig.get_facecolor())
     plt.close(fig)

@@ -15,6 +15,7 @@ import numpy as np
 from ..config import RecordConfig
 from ..detect.detector import Event
 from ..dsp.spectrogram import SpectrumFrame
+from ..i18n import tr
 from .ringbuffer import FrameRing, IqRing
 
 SCHEMA = """
@@ -284,10 +285,10 @@ class Recorder:
         # Das Ereignis selbst markieren, nicht nur seine Zeitgrenzen
         ax.plot([event.peak_freq], [event.peak_time - event.t_start],
                 marker="o", ms=13, mfc="none", mec="#ff3b30", mew=1.4)
-        ax.set_ylabel("Zeit relativ zum Ereignisbeginn [s]")
+        ax.set_ylabel(tr("Time relative to the start of the event [s]"))
         centre = self.meta.get("signal_freq")
-        ax.set_xlabel(f"Ablage von {centre/1e6:.4f} MHz [Hz]" if centre
-                      else "Ablage [Hz]")
+        ax.set_xlabel(tr("Offset from {x:.4f} MHz [Hz]", x=centre/1e6) if centre
+                      else tr("Offset [Hz]"))
 
         # Schnitt in der Zeit: der Spitzenbin ueber den ganzen Ausschnitt
         at = fig.add_subplot(grid[0, 1])
@@ -302,15 +303,15 @@ class Recorder:
         # Schnitt in der Frequenz: das ganze Band im Augenblick der Spitze
         af = fig.add_subplot(grid[1, :])
         af.plot(self.freqs, snr[peak_row], color="#7f7f7f", lw=0.7,
-                label="Spektrum im Augenblick der Spitze")
+                label=tr("Spectrum at the moment of the peak"))
         af.plot([event.peak_freq], [snr[peak_row, peak_bin]], "o",
                 ms=7, mfc="none", mec="#ff3b30", mew=1.4)
         rest = np.delete(snr[peak_row], slice(max(0, peak_bin - 3), peak_bin + 4))
         af.axhline(float(rest.max()), color="#d62728", lw=0.8, ls=":",
-                   label=f"staerkster Rauschausreisser dieser Zeile "
-                         f"({rest.max():.1f} dB)")
+                   label=tr("strongest noise outlier of this row "
+                            "({rest:.1f} dB)", rest=rest.max()))
         af.set_xlim(float(self.freqs[0]), float(self.freqs[-1]))
-        af.set_xlabel("Ablage [Hz]")
+        af.set_xlabel(tr("Offset [Hz]"))
         af.set_ylabel("SNR [dB]")
         af.grid(alpha=0.25)
         af.legend(fontsize=7, loc="upper right", framealpha=0.8)
@@ -355,12 +356,12 @@ class Recorder:
             "SELECT DISTINCT beacon FROM events WHERE beacon <> ''")
             if b != self.beacon]
         if fremd:
-            print(f"[ereignisse] {self.root / 'events.db'} enthaelt bereits "
-                  f"Ereignisse von {', '.join(sorted(fremd))}, "
-                  f"geschrieben wird jetzt {self.beacon or '(ohne Namen)'}. "
-                  "Die Spalte haelt beide auseinander, der Tagesbericht "
-                  "zaehlt sie aber zusammen - besser ein eigenes "
-                  "[record] directory je Instanz.", flush=True)
+            print((f"[events] {self.root / 'events.db'} already contains "
+                  f"events from {', '.join(sorted(fremd))}, now "
+                  f"{self.beacon or '(unnamed)'} is being written. "
+                  "The column keeps the two apart, but the daily "
+                  "report counts them together - better use a separate "
+                  "[record] directory per instance."), flush=True)
 
     def _ensure_db(self) -> None:
         """Datenbank oeffnen, Schema anlegen, fehlende Spalten nachziehen."""

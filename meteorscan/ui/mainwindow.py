@@ -7,6 +7,7 @@ from pyqtgraph.Qt import QtCore, QtWidgets
 
 from ..config import Config
 from ..dsp.pipeline import Pipeline
+from ..i18n import tr
 from . import colormaps
 from .waterfall import WaterfallView
 
@@ -27,7 +28,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.view = WaterfallView(pipeline.freqs, pipeline.sample_rate / cfg.dsp.hop,
                                   history=cfg.ui.history, colormap=cfg.ui.colormap)
         self.view.wf_plot.setLabel(
-            "bottom", f"Ablage von {cfg.radio.signal_freq/1e6:.4f} MHz", units="Hz")
+            "bottom", tr("Offset from {x:.4f} MHz",
+                         x=cfg.radio.signal_freq/1e6), units="Hz")
 
         central = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(central)
@@ -47,13 +49,15 @@ class MainWindow(QtWidgets.QMainWindow):
                              cfg.station.alt or 0.0),
                         Site(cfg.adsb.tx_lat, cfg.adsb.tx_lon, cfg.adsb.tx_alt))
             label = QtWidgets.QLabel(
-                f"Antenne auf {h.text(cfg.station.beacon or 'Sender')}")
+                tr("Antenna to {h}",
+                   h=h.text(cfg.station.beacon or tr("transmitter"))))
             label.setToolTip(
-                f"Rechtweisender Kurs vom Standort {cfg.station.lat:.3f} / "
-                f"{cfg.station.lon:.3f} zum Sender.  Der Hoehenwinkel gilt "
-                f"fuer einen Streupunkt auf halber Strecke in "
-                f"{h.height_km:.0f} km Hoehe - dort reflektieren "
-                f"Meteorspuren.")
+                tr("True bearing from the station {lat:.3f} / {lon:.3f} to "
+                   "the transmitter.  The elevation applies to a "
+                   "scattering point halfway at {height_km:.0f} km "
+                   "altitude - that is where meteor trails reflect.",
+                   lat=cfg.station.lat, lon=cfg.station.lon,
+                   height_km=h.height_km))
             self.status.addPermanentWidget(label)
 
         self._set_levels_from_ui()
@@ -79,12 +83,12 @@ class MainWindow(QtWidgets.QMainWindow):
         row.addWidget(self.pause_btn)
 
         row.addSpacing(12)
-        self.auto_box = QtWidgets.QCheckBox("Auto-Pegel")
+        self.auto_box = QtWidgets.QCheckBox(tr("Auto level"))
         self.auto_box.setChecked(self._auto_levels)
         self.auto_box.toggled.connect(self._on_auto)
         row.addWidget(self.auto_box)
 
-        row.addWidget(QtWidgets.QLabel("unten"))
+        row.addWidget(QtWidgets.QLabel(tr("bottom")))
         self.low_spin = QtWidgets.QDoubleSpinBox()
         self.low_spin.setRange(-40.0, 60.0)
         self.low_spin.setValue(self.cfg.ui.level_low)
@@ -92,7 +96,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.low_spin.valueChanged.connect(self._set_levels_from_ui)
         row.addWidget(self.low_spin)
 
-        row.addWidget(QtWidgets.QLabel("oben"))
+        row.addWidget(QtWidgets.QLabel(tr("top")))
         self.high_spin = QtWidgets.QDoubleSpinBox()
         self.high_spin.setRange(-20.0, 120.0)
         self.high_spin.setValue(self.cfg.ui.level_high)
@@ -100,17 +104,17 @@ class MainWindow(QtWidgets.QMainWindow):
         self.high_spin.valueChanged.connect(self._set_levels_from_ui)
         row.addWidget(self.high_spin)
         for spin in (self.low_spin, self.high_spin):
-            spin.setToolTip("Pegel relativ zum geschaetzten Noise Floor")
+            spin.setToolTip(tr("Level relative to the estimated noise floor"))
 
         row.addSpacing(12)
-        row.addWidget(QtWidgets.QLabel("Farben"))
+        row.addWidget(QtWidgets.QLabel(tr("Colors")))
         self.cmap_box = QtWidgets.QComboBox()
         self.cmap_box.addItems(colormaps.NAMES)
         self.cmap_box.setCurrentText(self.cfg.ui.colormap)
         self.cmap_box.currentTextChanged.connect(self.view.set_colormap)
         row.addWidget(self.cmap_box)
 
-        row.addWidget(QtWidgets.QLabel("Zeittiefe"))
+        row.addWidget(QtWidgets.QLabel(tr("Time depth")))
         self.hist_box = QtWidgets.QComboBox()
         self.hist_box.addItems([f"{s} s" for s in HISTORY_CHOICES])
         closest = min(HISTORY_CHOICES, key=lambda s: abs(s - self.cfg.ui.history))
@@ -119,7 +123,7 @@ class MainWindow(QtWidgets.QMainWindow):
             lambda text: self.view.set_history(float(text.split()[0])))
         row.addWidget(self.hist_box)
 
-        self.peak_btn = QtWidgets.QPushButton("Peak-Hold loeschen")
+        self.peak_btn = QtWidgets.QPushButton(tr("Clear peak hold"))
         self.peak_btn.clicked.connect(self.view.reset_peak_hold)
         row.addWidget(self.peak_btn)
 
@@ -156,13 +160,13 @@ class MainWindow(QtWidgets.QMainWindow):
             # aussieht wie einer, der etwas tut, ist schlimmer als keiner.
             self.alarm_btn.setEnabled(False)
             self.alarm_btn.setToolTip(
-                "Kein Hinweiston moeglich - " + (self.alarm.error or "?"))
+                tr("No alert sound possible - ") + (self.alarm.error or "?"))
             return
         self.alarm_btn.setToolTip(
-            ("Hinweiston an: bei jedem erkannten Ereignis erklingt ein Ping"
-             if an else "Hinweiston aus")
-            + ".  Gezaehlt wird dasselbe wie in der Statuszeile unter "
-              "\u201eEreignisse\u201c - also auch Flugzeuge und Stoertraeger.")
+            (tr("Alert sound on: a ping for every detected event")
+             if an else tr("Alert sound off"))
+            + tr(".  It counts the same as \"Events\" in the status bar - so "
+                 "aircraft and interfering carriers as well."))
 
     def _on_alarm(self, checked: bool) -> None:
         self.alarm.enabled = checked
@@ -176,7 +180,7 @@ class MainWindow(QtWidgets.QMainWindow):
     # -- Callbacks --------------------------------------------------------
     def _on_pause(self, checked: bool) -> None:
         self.view.paused = checked
-        self.pause_btn.setText("Weiter" if checked else "Pause")
+        self.pause_btn.setText(tr("Resume") if checked else "Pause")
 
     def _on_auto(self, checked: bool) -> None:
         self._auto_levels = checked
@@ -208,14 +212,17 @@ class MainWindow(QtWidgets.QMainWindow):
             self.alarm.play()
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         parts = [f"{now} UTC",
-                 f"Rauschen {st.noise_db:6.1f} dB",
+                 tr("Noise {noise_db:6.1f} dB", noise_db=st.noise_db),
                  f"Peak {st.peak_snr_db:5.1f} dB SNR",
-                 f"Last {st.load*100:4.0f} %",
-                 f"Bloecke {st.blocks_in} (-{st.blocks_dropped})",
-                 f"Zeilen {st.frames_out} (-{st.frames_dropped})"]
+                 tr("Load {x:4.0f} %", x=st.load*100),
+                 tr("Blocks {blocks_in} (-{blocks_dropped})",
+                    blocks_in=st.blocks_in, blocks_dropped=st.blocks_dropped),
+                 tr("Rows {frames_out} (-{frames_dropped})",
+                    frames_out=st.frames_out, frames_dropped=st.frames_dropped)]
         if self.pipeline.detector is not None:
-            parts.insert(3, f"Ereignisse {st.events_total} "
-                            f"({st.events_written} aufgez.)")
+            parts.insert(3, tr("Events {events_total} ({events_written} "
+                               "rec.)", events_total=st.events_total,
+                               events_written=st.events_written))
         # Der abgeschlossene Minutenwert neben dem gleitenden Mittel: er
         # steht still, waehrend "Rauschen" jeder Stoerung folgt, und ist
         # damit der Wert, an dem sich eine Drift ablesen laesst.
@@ -223,17 +230,20 @@ class MainWindow(QtWidgets.QMainWindow):
             parts.insert(2, f"Floor {st.noise_floor_db:6.1f} dBFS")
         archive = self.pipeline.archive
         if archive is not None and archive.disabled:
-            parts.append("ARCHIV ABGESCHALTET (Schreibfehler)")
+            parts.append(tr("ARCHIVE DISABLED (write error)"))
         elif archive is not None and (archive.dropped or archive.clipped_high
                                       or archive.errors):
-            parts.append(f"ARCHIV verliert Daten ({archive.dropped} Zeilen, "
-                         f"{archive.clipped_high} Werte, "
-                         f"{archive.errors} Fehler)")
+            parts.append(tr("ARCHIVE is losing data ({dropped} rows, "
+                            "{clipped_high} values, {errors} errors)",
+                            dropped=archive.dropped,
+                            clipped_high=archive.clipped_high,
+                            errors=archive.errors))
         cal = self.pipeline.calibrator
         if cal is not None and cal.ready:
             parts.append(f"LO {cal.offset_hz:+.1f} Hz ({cal.ppm:+.2f} ppm)")
         if st.stalled:
-            parts.append(f"KEINE DATEN seit {st.data_age:.0f} s")
+            parts.append(tr("NO DATA for {data_age:.0f} s",
+                            data_age=st.data_age))
         if st.last_error:
             parts.append(st.last_error)
         self.status.showMessage("   |   ".join(parts))
