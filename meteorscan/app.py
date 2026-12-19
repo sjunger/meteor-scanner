@@ -746,7 +746,8 @@ def run_report(db_path: str, out_dir: str,
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    print((f"{counts.total} events on {len(counts.days)} days "
+    print((f"{counts.total} events on {int(counts.matrix.any(axis=1).sum())} "
+          "days "
           f"({', '.join(counts.kinds)})"))
     for year, month in counts.months():
         part = counts.month_slice(year, month)
@@ -980,8 +981,11 @@ def run_daily(cfg: Config, args) -> int:
         print(exc)
         return 1
 
-    if not report.rows:
-        print(f"No events on {report.day.isoformat()}")
+    # What counts is whether the receiver ran, not whether it heard anything:
+    # a day without a single event is a result, a day without reception is
+    # not.  The noise series or the archive prove the reception.
+    if not report.received:
+        print(f"No reception on {report.day.isoformat()} - no report")
         return 0
 
     if args.daily_out:
@@ -1008,7 +1012,7 @@ def run_daily(cfg: Config, args) -> int:
     print((f"{report.day.isoformat()}: {len(report.meteors)} meteors, "
           f"{len(report.rejected)} rejected, "
           f"{report.observed_hours:.1f} h of observation")
-          + (f", {rate:.1f}/h" if rate else ""))
+          + (f", {rate:.1f}/h" if rate is not None else ""))
     if archive is None:
         print(("Observing time estimated - with --report-archive it is "
               "measured"))

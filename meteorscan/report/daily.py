@@ -137,6 +137,12 @@ class DailyReport:
         return [r for r in self.rows if not r.is_meteor]
 
     @property
+    def received(self) -> bool:
+        """Whether the receiver ran on this day at all."""
+        return bool(self.rows or self.noise is not None
+                    or self.observed_hours > 0)
+
+    @property
     def observed_hours(self) -> float:
         return float(self.coverage.sum())
 
@@ -302,6 +308,13 @@ def collect(db_path: str | Path, day: date | None = None,
     # leaves the section out.
     from .noise import load as load_noise
     noise = load_noise(path).day(day)
+    if not archive_dir and not rows and not noise.empty:
+        # No event to estimate from, but the noise series says when the
+        # receiver ran.
+        step = float(np.median(np.diff(noise.t))) if len(noise.t) > 1 else 60.0
+        for t in noise.t:
+            coverage[int(t // 3600) % 24] += step / 3600.0
+        coverage = np.minimum(coverage, 1.0)
     return DailyReport(day=day, rows=rows, coverage=coverage, month=month,
                        db_path=path, noise=None if noise.empty else noise,
                        archive_dir=Path(archive_dir) if archive_dir else None)
@@ -379,10 +392,14 @@ def chart_hours(report: DailyReport, theme: Theme = DARK) -> str:
     ax.set_axisbelow(True)
     # Put the legend above the axes, not inside: on a strong day the bars
     # otherwise reach into the labels.
-    legend = ax.legend(loc="lower left", bbox_to_anchor=(0.0, 1.0, 1.0, 0.12),
-                       mode="expand", borderaxespad=0.0, ncols=4,
-                       fontsize=8, framealpha=0.0)
-    for text in legend.get_texts():
+    # Without any meteor there is nothing to label.
+    legend = None
+    if ax.get_legend_handles_labels()[0]:
+        legend = ax.legend(loc="lower left",
+                           bbox_to_anchor=(0.0, 1.0, 1.0, 0.12),
+                           mode="expand", borderaxespad=0.0, ncols=4,
+                           fontsize=8, framealpha=0.0)
+    for text in legend.get_texts() if legend else ():
         text.set_color(theme.muted)
 
     cov.fill_between(np.arange(25) - 0.5,
@@ -1258,7 +1275,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                    accent=True)]
     tiles.append(_tile(tr("Observing time"), f"{report.observed_hours:.1f}<em> h</em>",
                        tr("{gaps:.1f} h without reception", gaps=gaps)))
-    tiles.append(_tile("Rate", f"{rate:.1f}<em> /h</em>" if rate else "–",
+    tiles.append(_tile("Rate", f"{rate:.1f}<em> /h</em>" if rate is not None else "–",
                        tr("per observed hour")))
     if peak_hour is not None:
         tiles.append(_tile(tr("Most active hour"), f"{peak_hour:02d}<em> UTC</em>",
@@ -1344,7 +1361,7 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
                  "nothing about a single beacon. Separate reports need "
                  "separate databases.</p>"))
 
-    if report.archive_dir is None:
+    if report.archive_dir is None and report.rows:
         parts.append(tr("<p class=\"note\">Without an archive the observing "
                         "time is only estimated: it assumes uninterrupted "
                         "reception between the first and the last event. "
@@ -1362,23 +1379,26 @@ def write(path: str | Path, report: DailyReport, station: Any = None,
 
     colorgram = _chart(lambda t: chart_colorgram(report, colormap, t),
                           tr("Colorgramme"))
-    population = _chart(lambda t: chart_population(report, t),
-                           tr("Duration against SNR"))
-    parts.append(tr("<h2>In context</h2>"))
+    if colorgram or report.rows:
+        parts.append(tr("<h2>In context</h2>"))
     if colorgram:
         parts.append("<figure>" + colorgram
                      + tr("<figcaption>The whole month, this day outlined "
                           "in orange. Gray means: no receiver, not zero "
                           "meteors.</figcaption></figure>"))
-    parts.append('<div class="two" style="margin-top:16px">'
-                 "<figure>" + population
-                 + tr("<figcaption>Duration against signal strength – what "
-                      "the day consists of.</figcaption></figure><div "
-                      "class=\"panel\">{report}<p class=\"note\">The classes "
-                      "come from a heuristic on duration, Doppler spread "
-                      "and Doppler rate. It separates short from long "
-                      "reliably, but does not get every single case "
-                      "right.</p></div></div>", report=_kind_table(report)))
+    # A day without events has neither points nor classes to show.
+    if report.rows:
+        population = _chart(lambda t: chart_population(report, t),
+                            tr("Duration against SNR"))
+        parts.append('<div class="two" style="margin-top:16px">'
+                     "<figure>" + population
+                     + tr("<figcaption>Duration against signal strength – what "
+                          "the day consists of.</figcaption></figure><div "
+                          "class=\"panel\">{report}<p class=\"note\">The classes "
+                          "come from a heuristic on duration, Doppler spread "
+                          "and Doppler rate. It separates short from long "
+                          "reliably, but does not get every single case "
+                          "right.</p></div></div>", report=_kind_table(report)))
 
     noise_chart = _chart(lambda t: chart_noise(report, colormap, t),
                             tr("Noise floor of the day"))

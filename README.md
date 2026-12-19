@@ -1290,7 +1290,9 @@ the noise series applies instead (younger than three minutes).
 
 **Automatic daily report.** The report of the previous day is created once a
 day from `daily_at` (default 00:15 UTC), with the night complete and the last
-archive hour closed. A report for the current day every N minutes is possible
+archive hour closed. What counts is the reception, not the events: a day on
+which the noise floor was measured gets a report even without a single event,
+a day without reception gets none. A report for the current day every N minutes is possible
 with `report_every` but off by default: it is recalculated completely each time
 (a full day comes to about 66 MB and takes about a minute), whereas the live
 view costs nothing. Reports always run as a separate process with `nice -n 15`,

@@ -46,12 +46,20 @@ class HourlyCounts:
         return out
 
     def with_coverage(self, table: dict) -> "HourlyCounts":
-        """Take over the coverage from the archive."""
-        coverage = np.zeros((len(self.days), 24), dtype=float)
-        for i, day in enumerate(self.days):
-            for hour in range(24):
-                coverage[i, hour] = table.get((day, hour), 0.0)
-        return HourlyCounts(self.days, self.matrix, self.kinds, coverage)
+        """Take over the coverage from the archive.
+
+        Days that were recorded but brought no meteor are added with zeros:
+        they were observed and must not look like days without a receiver.
+        """
+        days = sorted(set(self.days) | {day for day, _ in table})
+        index = {d: i for i, d in enumerate(days)}
+        matrix = np.zeros((len(days), 24), dtype=int)
+        coverage = np.zeros((len(days), 24), dtype=float)
+        for day, row in zip(self.days, self.matrix):
+            matrix[index[day]] = row
+        for (day, hour), share in table.items():
+            coverage[index[day], hour] = share
+        return HourlyCounts(days, matrix, self.kinds, coverage)
 
     @property
     def total(self) -> int:

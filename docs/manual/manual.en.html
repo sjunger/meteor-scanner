@@ -242,7 +242,7 @@ log = "scanner.log"</pre>
 <h1 id="report">The daily report</h1>
 <figure class="rep"><img src="img/report-en.jpg" alt=""><figcaption>The beginning of a daily report.</figcaption></figure>
 <p>The daily report summarizes one UTC day in a <b>single HTML file</b>: key figures, the course of the day, charts, all images and sounds. It opens in any browser without a network connection and can be archived or passed on as it is.</p>
-<p>If the web interface is running, the report for the previous day is created by itself after 00:15&nbsp;UTC. In the terminal, it works like this:</p>
+<p>If the web interface is running, the report for the previous day is created by itself after 00:15&nbsp;UTC. A day on which the receiver ran always gets a report, even without any event; a day without reception gets none. In the terminal, it works like this:</p>
 <pre>.venv/bin/python -m meteorscan --config config.toml --daily \
     --daily-date yesterday --report-archive archive</pre>
 <p>The result is in <code>report/</code>. Without <code>--daily-date</code>, the last day with events is used; a date such as <code>2026-12-14</code> works too.</p>

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 import json
 import os
@@ -1101,6 +1102,13 @@ def test_report() -> bool:
                      rates[half] == 6.0 and rates[whole] == 3.0,
                      f"{rates[half]:.1f}/h from half an hour, "
                      f"{rates[whole]:.1f}/h from a whole one")
+        idle = part.days[19]                    # August 20, no event
+        with_idle = counts.with_coverage(
+            {**seen, (idle, 5): 1.0}).month_slice(2026, 8)
+        ok &= _check("A day observed without a meteor counts as observed",
+                     bool(with_idle.observed[19, 5])
+                     and with_idle.rates[19, 5] == 0.0
+                     and with_idle.total == expected)
         ok &= _check("Too little observation gives no rate, not zero",
                      np.isnan(rates[short])
                      and int(np.isfinite(normalized.rates).sum()) == 2)
@@ -1222,6 +1230,39 @@ def test_daily() -> bool:
         ok = _check("Only the reported day",
                     len(report.rows) == 7,
                     f"{len(report.rows)} events (5 meteors + 2 rejected)")
+
+        # A day with reception but without any event gets a report, a day
+        # without reception does not.
+        from .record.noiselog import SCHEMA as NOISE_SCHEMA
+        from .app import main
+
+        quiet_db = root / "quiet.db"
+        db = sqlite3.connect(quiet_db)
+        db.executescript(SCHEMA)
+        db.executescript(NOISE_SCHEMA)
+        for minute in range(180):
+            t = day.replace(day=20, hour=minute // 60, minute=minute % 60)
+            db.execute(
+                "INSERT INTO noise (utc,t,rows,floor_db,quiet_db,loud_db,"
+                "impulses,line_db,line_hz,bins) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (t.isoformat(), t.timestamp(), 700, -91.5, -92.0, -91.0,
+                 0.0, 3.0, 100.0, 819))
+        db.commit()
+        db.close()
+        config = root / "quiet.toml"
+        config.write_text("[archive]\nenabled = false\n")
+        for date_ in ("2026-08-20", "2026-08-21"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                main(["--config", str(config), "--daily", str(quiet_db),
+                      "--daily-date", date_, "--report-out", str(root / "q")])
+        made = sorted(p.name for p in (root / "q").glob("*.html"))
+        ok &= _check("Reception without events gives a report, "
+                     "no reception none",
+                     made == ["daily_2026-08-20.html"], ", ".join(made))
+        text = (root / "q" / "daily_2026-08-20.html").read_text("utf-8")
+        ok &= _check("The empty day has a rate of zero and 3 h of observation",
+                     "0.0<em> /h</em>" in text and "3.0<em> h</em>" in text
+                     and 'class="two"' not in text)
         ok &= _check("Meteors and rejected events separated",
                      len(report.meteors) == 5 and len(report.rejected) == 2,
                      f"{len(report.meteors)} meteors, "
